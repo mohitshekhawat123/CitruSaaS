@@ -44,6 +44,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "@types/fs-extra": "^11.0.4"
+    "@types/fs-extra": "^11.0.4",
+    "supabase": "^3.8.0"
   }
 }
