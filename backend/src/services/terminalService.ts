@@ -256,6 +256,7 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
 
   const authTimer = setTimeout(() => fail(ws, "Authentication timed out"), AUTH_TIMEOUT_MS);
   let session: Session | null = null;
+  let authenticating = false;
 
   const finish = () => {
     if (!session || session.finished) return;
@@ -291,6 +292,8 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
     }
 
     if (!session) {
+      if (authenticating) return; // drop resize/input racing the async auth
+      authenticating = true;
       // First message must authenticate.
       clearTimeout(authTimer);
       try {
