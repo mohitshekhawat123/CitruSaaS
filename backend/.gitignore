@@ -6,3 +6,4 @@ dist/
 output/
 src/generated/
 supabase/.temp/
+workspaces/

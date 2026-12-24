@@ -36,3 +36,6 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# Integrated terminal workspaces (materialized project files)
+backend/workspaces/
