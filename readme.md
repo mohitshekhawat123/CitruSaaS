@@ -39,7 +39,7 @@ Welcome to **CitruSaaS**, a dynamic web application designed to help developers 
 
 1. **Clone the repository** (if applicable):
    ```bash
-   git clone https://github.com/ojasdhargave-iiitv/CitruSaaS.git
+   git clone https://github.com/mohitshekhawat123/CitruSaaS.git
    cd CitruSaaS
    ```
 
@@ -56,7 +56,7 @@ Welcome to **CitruSaaS**, a dynamic web application designed to help developers 
    ```
 
 4. **Environment Variables**:
-   Set up your `.env` files in both `backend` and `frontend` directories based on the required keys for Prisma, Supabase, and JWT tokens.
+   Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env`, then fill in your own values (database, Supabase, JWT secret, GitHub OAuth and Dodo Payments keys). Never commit the real `.env` files.
 
 5. **Run Database Migrations**:
    ```bash
@@ -82,7 +82,7 @@ Welcome to **CitruSaaS**, a dynamic web application designed to help developers 
 
 ## 🤝 Contributing
 
-Contributions are welcome! Please read our [Code of Conduct](./CODE_OF_CONDUCT.md) first, and refer to our [Security Policy](./SECURITY.md) if you are reporting vulnerabilities.
+Contributions are welcome! Please read our [Code of Conduct](./code_of_conduct.md) first, and refer to our [Security Policy](./security.md) if you are reporting vulnerabilities.
 
 ## 📄 License
 
