@@ -5,6 +5,7 @@ import TopBar from './TopBar';
 import CodeEditor from './CodeEditor';
 import TerminalPanel from './TerminalPanel';
 import EnvPanel from './EnvPanel';
+import SourceControlPanel from './SourceControlPanel';
 import { useToast } from '../../contexts/ToastContext';
 import {
     Blocks, CircleAlert, CircleX, ExternalLink, FileCode2, GitBranch, Globe, KeyRound,
@@ -35,6 +36,7 @@ const IDELayout: React.FC = () => {
     const [runState, setRunState] = useState<'idle' | 'installing' | 'running' | 'stopped' | 'error'>('idle');
     const [runLogs, setRunLogs] = useState<string[]>([]);
     const [runError, setRunError] = useState<string | null>(null);
+    const [gitBranch, setGitBranch] = useState('main');
     const [outputSignal, setOutputSignal] = useState(0);
     const backendOrigin = API_BASE_URL.replace(/\/api\/?$/, '');
     const dragState = useRef<{ startY: number; startHeight: number } | null>(null);
@@ -56,8 +58,10 @@ const IDELayout: React.FC = () => {
             }
         };
         fetchProjectInfo();
+        const onGitBranch = (e: Event) => setGitBranch((e as CustomEvent).detail || 'main');
+        window.addEventListener('gitBranch', onGitBranch);
         window.addEventListener('projectChange', fetchProjectInfo);
-        return () => window.removeEventListener('projectChange', fetchProjectInfo);
+        return () => { window.removeEventListener('projectChange', fetchProjectInfo); window.removeEventListener('gitBranch', onGitBranch); };
     }, []);
 
     const handleTerminalResizeStart = useCallback((event: React.MouseEvent) => {
@@ -242,14 +246,16 @@ const IDELayout: React.FC = () => {
                 <nav className="flex w-12 shrink-0 flex-col items-center gap-1.5 border-r border-[#1f2937] bg-[#0d1219] px-1 py-2.5" aria-label="Activity">
                     {railBtn('files', 'Explorer', <FileCode2 size={20} />, () => setExplorerOpen(true))}
                     {railBtn('search', 'Search files', <Search size={20} />, () => setExplorerOpen(true))}
-                    {railBtn('git', 'Source control', <GitBranch size={20} />)}
+                    {railBtn('git', 'Source control', <GitBranch size={20} />, () => setExplorerOpen(true))}
                     {railBtn('modules', 'Modules', <Blocks size={20} />)}
                     {railBtn('ai', 'AI assistant', <Sparkles size={20} />, () => { setRightOpen(true); setRightTab('ai'); })}
                     {railBtn('env', 'Environment variables', <KeyRound size={20} />, () => { setRightOpen(true); setRightTab('env'); })}
                     <span className="mt-auto">{railBtn('settings', 'Settings', <Settings size={20} />)}</span>
                 </nav>
 
-                {explorerOpen && <FileExplorer onFileSelect={handleFileSelect} projectName={projectName} />}
+                {explorerOpen && (rail === 'git'
+                    ? <SourceControlPanel />
+                    : <FileExplorer onFileSelect={handleFileSelect} projectName={projectName} />)}
 
                 <div className="flex min-w-0 flex-1 flex-col">
                     <CodeEditor
@@ -371,7 +377,7 @@ const IDELayout: React.FC = () => {
             </div>
 
             <footer className="flex h-6 shrink-0 items-center gap-4 bg-[#2a1a08] px-3 font-mono text-[11px] text-[#fdba74]">
-                <span className="inline-flex items-center gap-1.5"><GitBranch size={11} /> main</span>
+                <span className="inline-flex items-center gap-1.5"><GitBranch size={11} /> {gitBranch}</span>
                 <span className="inline-flex items-center gap-1"><CircleX size={11} /> 0</span>
                 <span className="inline-flex items-center gap-1"><TriangleAlert size={11} /> 0</span>
                 <span className="ml-auto hidden items-center gap-4 sm:inline-flex">
