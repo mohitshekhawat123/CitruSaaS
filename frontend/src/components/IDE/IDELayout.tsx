@@ -4,9 +4,10 @@ import FileExplorer from './FileExplorer';
 import TopBar from './TopBar';
 import CodeEditor from './CodeEditor';
 import TerminalPanel from './TerminalPanel';
+import EnvPanel from './EnvPanel';
 import { useToast } from '../../contexts/ToastContext';
 import {
-    Blocks, CircleAlert, CircleX, ExternalLink, FileCode2, GitBranch, Globe,
+    Blocks, CircleAlert, CircleX, ExternalLink, FileCode2, GitBranch, Globe, KeyRound,
     Lock, RefreshCw, Search, Send, Settings, Sparkles, TriangleAlert,
 } from 'lucide-react';
 
@@ -23,8 +24,8 @@ const IDELayout: React.FC = () => {
     const [terminalOpen, setTerminalOpen] = useState(true);
     const [explorerOpen, setExplorerOpen] = useState(true);
     const [rightOpen, setRightOpen] = useState(true);
-    const [rightTab, setRightTab] = useState<'preview' | 'ai'>('preview');
-    const [rail, setRail] = useState<'files' | 'search' | 'git' | 'modules' | 'ai' | 'settings'>('files');
+    const [rightTab, setRightTab] = useState<'preview' | 'ai' | 'env'>('preview');
+    const [rail, setRail] = useState<'files' | 'search' | 'git' | 'modules' | 'ai' | 'env' | 'settings'>('files');
     const [terminalHeight, setTerminalHeight] = useState(240);
     const [projectName, setProjectName] = useState("User's App");
     const [frameworkName, setFrameworkName] = useState<string | undefined>(undefined);
@@ -167,6 +168,26 @@ const IDELayout: React.FC = () => {
         if (!projectId) { showToast('No project is currently loaded.', 'error'); return; }
         const action = runState === 'running' || runState === 'installing' ? 'stop' : 'run';
         if (action === 'run') {
+            // Non-blocking warning: required env vars not set in Env Manager.
+            try {
+                const envRes = await authFetch(`${API_BASE_URL}/projects/${projectId}/env`);
+                if (envRes.ok) {
+                    const envData = await envRes.json();
+                    const missing: string[] = envData.missing || [];
+                    if (missing.length > 0) {
+                        const proceed = window.confirm(
+                            `These required env vars are not set yet:\n${missing.join(', ')}\n\n` +
+                            'The project may not work fully. Set them in the Env panel (key icon), or run anyway?'
+                        );
+                        if (!proceed) {
+                            setRightOpen(true);
+                            setRightTab('env');
+                            setRail('env');
+                            return;
+                        }
+                    }
+                }
+            } catch { /* env check is advisory only */ }
             setTerminalOpen(true);
             setOutputSignal((n) => n + 1);
             setRunState('installing');
@@ -224,6 +245,7 @@ const IDELayout: React.FC = () => {
                     {railBtn('git', 'Source control', <GitBranch size={20} />)}
                     {railBtn('modules', 'Modules', <Blocks size={20} />)}
                     {railBtn('ai', 'AI assistant', <Sparkles size={20} />, () => { setRightOpen(true); setRightTab('ai'); })}
+                    {railBtn('env', 'Environment variables', <KeyRound size={20} />, () => { setRightOpen(true); setRightTab('env'); })}
                     <span className="mt-auto">{railBtn('settings', 'Settings', <Settings size={20} />)}</span>
                 </nav>
 
@@ -258,6 +280,11 @@ const IDELayout: React.FC = () => {
                                 <Globe size={14} className={rightTab === 'preview' ? 'text-[#fb923c]' : ''} /> Preview
                                 {rightTab === 'preview' && <span className="absolute inset-x-0 -bottom-px h-[2px] bg-[#f97316]" />}
                             </button>
+                            <button onClick={() => setRightTab('env')} aria-pressed={rightTab === 'env'}
+                                className={`relative inline-flex items-center gap-1.5 py-2.5 font-medium ${rightTab === 'env' ? 'text-white' : 'text-slate-500 hover:text-slate-300'}`}>
+                                <KeyRound size={14} className={rightTab === 'env' ? 'text-[#fb923c]' : ''} /> Env
+                                {rightTab === 'env' && <span className="absolute inset-x-0 -bottom-px h-[2px] bg-[#f97316]" />}
+                            </button>
                             <button onClick={() => setRightTab('ai')} aria-pressed={rightTab === 'ai'}
                                 className={`relative inline-flex items-center gap-1.5 py-2.5 font-medium ${rightTab === 'ai' ? 'text-white' : 'text-slate-500 hover:text-slate-300'}`}>
                                 <Sparkles size={14} className={rightTab === 'ai' ? 'text-[#fb923c]' : ''} /> AI
@@ -265,7 +292,9 @@ const IDELayout: React.FC = () => {
                             </button>
                         </div>
 
-                        {rightTab === 'preview' ? (
+                        {rightTab === 'env' ? (
+                            <EnvPanel />
+                        ) : rightTab === 'preview' ? (
                             <div className="flex min-h-0 flex-1 flex-col p-3">
                                 <div className="flex items-center gap-1.5">
                                     <button aria-label="Reload preview" title="Reload preview" onClick={() => { setPreviewLoaded(true); setPreviewKey((k) => k + 1); }}

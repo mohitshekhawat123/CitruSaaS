@@ -72,7 +72,9 @@ export const frameworks: Framework[] = [
 export type StackLanguage = 'javascript' | 'typescript';
 export type StackAuth = 'jwt' | 'oauth' | 'sessions' | 'none';
 export type StackDatabase = 'mongodb' | 'postgresql' | 'none';
-export type StackExtra = 'websocket' | 'stripe' | 'zod';
+export type StackExtra =
+  | 'websocket' | 'stripe' | 'zod'
+  | 'redis' | 'razorpay' | 'resend' | 'cloudinary' | 'swagger' | 'docker';
 
 export interface StackSelection {
   language: StackLanguage;
@@ -116,6 +118,12 @@ export const extraOptions: StackOption<StackExtra>[] = [
   { id: 'zod', name: 'Zod validation', blurb: 'Request validation middleware' },
   { id: 'websocket', name: 'WebSocket', blurb: 'Realtime ws server on /ws' },
   { id: 'stripe', name: 'Stripe payments', blurb: 'Checkout + webhook receiver' },
+  { id: 'redis', name: 'Redis cache', blurb: 'Cache client + /api/cache routes' },
+  { id: 'razorpay', name: 'Razorpay payments', blurb: 'Orders + signature verify + webhook' },
+  { id: 'resend', name: 'Resend email', blurb: 'Send email via Resend API' },
+  { id: 'cloudinary', name: 'Cloudinary uploads', blurb: 'File upload route (multer + Cloudinary)' },
+  { id: 'swagger', name: 'Swagger docs', blurb: 'OpenAPI UI at /api/docs' },
+  { id: 'docker', name: 'Docker', blurb: 'Dockerfile + docker-compose.yml' },
 ];
 
 export function validateStack(s: StackSelection): string | null {
