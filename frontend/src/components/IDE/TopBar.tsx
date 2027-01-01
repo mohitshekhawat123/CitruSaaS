@@ -6,8 +6,8 @@ import AddModulesModal from '../AddModulesModal/AddModulesModal';
 import { useToast } from '../../contexts/ToastContext';
 import { CitrusMark } from '../Brand/Brand';
 import {
-    ArrowLeft, Blocks, ChevronDown, CloudCheck, Download, PanelBottom, PanelLeft,
-    PanelRight, Pencil, Play, Share2,
+    ArrowLeft, Blocks, ChevronDown, CloudCheck, Download, Loader2, PanelBottom, PanelLeft,
+    PanelRight, Pencil, Play, Share2, Square,
 } from 'lucide-react';
 
 interface TopBarProps {
@@ -22,12 +22,13 @@ interface TopBarProps {
     onToggleExplorer?: () => void;
     onToggleRightPanel?: () => void;
     onRun?: () => void;
+    runState?: 'idle' | 'installing' | 'running' | 'stopped' | 'error';
 }
 
 const TopBar: React.FC<TopBarProps> = ({
     projectName, frameworkName, activeFileName, dirty,
     terminalOpen, explorerOpen, rightPanelOpen,
-    onToggleTerminal, onToggleExplorer, onToggleRightPanel, onRun,
+    onToggleTerminal, onToggleExplorer, onToggleRightPanel, onRun, runState = 'idle',
 }) => {
     const [isAddModulesModalOpen, setIsAddModulesModalOpen] = useState(false);
     const { showToast } = useToast();
@@ -90,12 +91,19 @@ const TopBar: React.FC<TopBarProps> = ({
                 {activeFileName ? (dirty ? `${activeFileName} unsaved` : `${activeFileName} saved`) : 'Workspace ready'}
             </span>
 
-            <div className="mx-auto flex items-center overflow-hidden rounded-lg border border-lime-900 bg-[#16240f]">
-                <button onClick={onRun} className="inline-flex items-center gap-1.5 px-4 py-1.5 text-[13.5px] font-semibold text-lime-400 transition hover:bg-lime-400/10" title="Open terminal to run your project">
-                    <Play size={14} fill="currentColor" /> Run
+            <div className={`mx-auto flex items-center overflow-hidden rounded-lg border ${runState === 'running' ? 'border-red-900 bg-[#240f0f]' : 'border-lime-900 bg-[#16240f]'}`}>
+                <button onClick={onRun}
+                    className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-[13.5px] font-semibold transition ${runState === 'running' ? 'text-red-400 hover:bg-red-400/10' : 'text-lime-400 hover:bg-lime-400/10'}`}
+                    title={runState === 'running' ? 'Stop the running project' : runState === 'installing' ? 'Installing dependencies…' : 'Run your project and open the preview'}>
+                    <span className={`h-1.5 w-1.5 rounded-full ${runState === 'running' ? 'bg-lime-400' : runState === 'installing' ? 'animate-pulse bg-amber-400' : runState === 'error' ? 'bg-red-400' : 'bg-slate-600'}`} />
+                    {runState === 'installing'
+                        ? <><Loader2 size={14} className="animate-spin" /> Installing…</>
+                        : runState === 'running'
+                            ? <><Square size={13} fill="currentColor" /> Stop</>
+                            : <><Play size={14} fill="currentColor" /> Run</>}
                 </button>
-                <span className="h-5 w-px bg-lime-900" />
-                <button className="px-2 py-1.5 text-lime-500 transition hover:bg-lime-400/10" aria-label="Run configuration" title="Run configuration">
+                <span className={`h-5 w-px ${runState === 'running' ? 'bg-red-900' : 'bg-lime-900'}`} />
+                <button className={`px-2 py-1.5 transition ${runState === 'running' ? 'text-red-500 hover:bg-red-400/10' : 'text-lime-500 hover:bg-lime-400/10'}`} aria-label="Run configuration" title="Run configuration">
                     <ChevronDown size={14} />
                 </button>
             </div>

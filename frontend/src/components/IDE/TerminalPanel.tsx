@@ -7,6 +7,10 @@ import { ChevronDown, Plus, RotateCw, SquareTerminal, Trash2, X } from 'lucide-r
 
 interface TerminalPanelProps {
     onClose: () => void;
+    /** Live run/install logs shown in the Output tab. */
+    outputLogs?: string[];
+    /** Bump to jump to the Output tab (e.g. when a run starts). */
+    outputSignal?: number;
 }
 
 type Status = 'connecting' | 'connected' | 'disconnected' | 'error';
@@ -18,12 +22,19 @@ function terminalSocketUrl(): string {
     return `${protocol}//${api.host}/ws/terminal`;
 }
 
-const TerminalPanel: React.FC<TerminalPanelProps> = ({ onClose }) => {
+const TerminalPanel: React.FC<TerminalPanelProps> = ({ onClose, outputLogs = [], outputSignal = 0 }) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const [status, setStatus] = useState<Status>('connecting');
     const [statusText, setStatusText] = useState('Connecting…');
     const [reconnectKey, setReconnectKey] = useState(0);
     const [tab, setTab] = useState<'terminal' | 'output' | 'problems'>('terminal');
+    const outputRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => { if (outputSignal > 0) setTab('output'); }, [outputSignal]);
+    useEffect(() => {
+        const el = outputRef.current;
+        if (el) el.scrollTop = el.scrollHeight;
+    }, [outputLogs, tab]);
 
     const reconnect = useCallback(() => setReconnectKey((k) => k + 1), []);
 
@@ -197,9 +208,17 @@ const TerminalPanel: React.FC<TerminalPanelProps> = ({ onClose }) => {
             <div className="relative min-h-0 flex-1">
                 <div ref={containerRef} className={`absolute inset-0 px-2 py-1.5 ${tab === 'terminal' ? '' : 'invisible'}`} />
                 {tab === 'output' && (
-                    <div className="absolute inset-0 overflow-y-auto p-4 font-mono text-[12.5px] leading-6 text-slate-400">
-                        <p>Development server output appears in the terminal.</p>
-                        <p className="text-slate-600">Run your project from the shell, e.g. <span className="text-lime-400">npm run dev</span>.</p>
+                    <div ref={outputRef} className="absolute inset-0 overflow-y-auto p-4 font-mono text-[12.5px] leading-6 text-slate-300">
+                        {outputLogs.length > 0 ? (
+                            outputLogs.map((line, i) => (
+                                <p key={i} className={`whitespace-pre-wrap break-all ${line.startsWith('[citru]') ? 'text-[#fb923c]' : ''}`}>{line}</p>
+                            ))
+                        ) : (
+                            <>
+                                <p>Run output appears here.</p>
+                                <p className="text-slate-600">Press <span className="text-lime-400">Run</span> to install dependencies, start your project and open the preview.</p>
+                            </>
+                        )}
                     </div>
                 )}
                 {tab === 'problems' && (

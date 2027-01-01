@@ -31,6 +31,11 @@ const IDELayout: React.FC = () => {
     const [previewUrl, setPreviewUrl] = useState('http://localhost:5173');
     const [previewKey, setPreviewKey] = useState(0);
     const [previewLoaded, setPreviewLoaded] = useState(false);
+    const [runState, setRunState] = useState<'idle' | 'installing' | 'running' | 'stopped' | 'error'>('idle');
+    const [runLogs, setRunLogs] = useState<string[]>([]);
+    const [runError, setRunError] = useState<string | null>(null);
+    const [outputSignal, setOutputSignal] = useState(0);
+    const backendOrigin = API_BASE_URL.replace(/\/api\/?$/, '');
     const dragState = useRef<{ startY: number; startHeight: number } | null>(null);
     const { showToast } = useToast();
 
@@ -124,6 +129,67 @@ const IDELayout: React.FC = () => {
         }
     };
 
+    const applyRunStatus = useCallback((data: any) => {
+        if (!data) return;
+        setRunState(data.state || 'idle');
+        if (Array.isArray(data.logs)) setRunLogs(data.logs);
+        setRunError(data.error || null);
+        if (data.state === 'running' && data.previewPath) {
+            const url = `${backendOrigin}${data.previewPath}`;
+            setPreviewUrl((prev) => {
+                if (!prev.includes('/preview/')) { setPreviewKey((k) => k + 1); }
+                return url;
+            });
+            setPreviewLoaded(true);
+            setRightOpen(true);
+            setRightTab('preview');
+        }
+    }, [backendOrigin]);
+
+    const pollRunStatus = useCallback(async () => {
+        const projectId = localStorage.getItem('currentProjectId');
+        if (!projectId) return;
+        try {
+            const res = await authFetch(`${API_BASE_URL}/projects/${projectId}/run/status`);
+            if (res.ok) applyRunStatus(await res.json());
+        } catch { /* backend offline; keep last state */ }
+    }, [applyRunStatus]);
+
+    useEffect(() => { pollRunStatus(); }, [pollRunStatus]);
+    useEffect(() => {
+        if (runState !== 'installing' && runState !== 'running') return;
+        const timer = setInterval(pollRunStatus, 1500);
+        return () => clearInterval(timer);
+    }, [runState, pollRunStatus]);
+
+    const handleRunToggle = async () => {
+        const projectId = localStorage.getItem('currentProjectId');
+        if (!projectId) { showToast('No project is currently loaded.', 'error'); return; }
+        const action = runState === 'running' || runState === 'installing' ? 'stop' : 'run';
+        if (action === 'run') {
+            setTerminalOpen(true);
+            setOutputSignal((n) => n + 1);
+            setRunState('installing');
+            setRunError(null);
+        }
+        try {
+            const res = await authFetch(`${API_BASE_URL}/projects/${projectId}/${action}`, { method: 'POST' });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setRunState('error');
+                setRunError(data.error || `Could not ${action} the project.`);
+                showToast(data.error || `Could not ${action} the project.`, 'error');
+                return;
+            }
+            applyRunStatus(data);
+            if (action === 'stop') showToast('Project stopped.', 'success');
+        } catch {
+            setRunState('error');
+            setRunError('Could not reach the backend.');
+            showToast('Could not reach the backend.', 'error');
+        }
+    };
+
     const railBtn = (id: typeof rail, label: string, icon: React.ReactNode, onClick?: () => void) => (
         <button title={label} aria-label={label} aria-pressed={rail === id}
             onClick={() => { setRail(id); onClick?.(); }}
@@ -148,7 +214,8 @@ const IDELayout: React.FC = () => {
                 onToggleTerminal={() => setTerminalOpen((o) => !o)}
                 onToggleExplorer={() => setExplorerOpen((o) => !o)}
                 onToggleRightPanel={() => setRightOpen((o) => !o)}
-                onRun={() => setTerminalOpen(true)}
+                onRun={handleRunToggle}
+                runState={runState}
             />
             <div className="flex min-h-0 flex-1">
                 <nav className="flex w-12 shrink-0 flex-col items-center gap-1.5 border-r border-[#1f2937] bg-[#0d1219] px-1 py-2.5" aria-label="Activity">
@@ -177,7 +244,7 @@ const IDELayout: React.FC = () => {
                                 onMouseDown={handleTerminalResizeStart}
                                 role="separator" aria-orientation="horizontal" aria-label="Resize terminal" />
                             <div className="shrink-0 border-t border-[#1f2937]" style={{ height: terminalHeight }}>
-                                <TerminalPanel onClose={() => setTerminalOpen(false)} />
+                                <TerminalPanel onClose={() => setTerminalOpen(false)} outputLogs={runLogs} outputSignal={outputSignal} />
                             </div>
                         </>
                     )}
@@ -220,18 +287,27 @@ const IDELayout: React.FC = () => {
                                 ) : (
                                     <div className="dot-grid mt-3 flex min-h-0 flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-[#263449] px-6 text-center">
                                         <Globe size={24} className="text-[#fb923c]" />
-                                        <p className="mt-3 text-[14px] font-medium text-slate-200">No preview running yet</p>
-                                        <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-500">
-                                            Start your dev server in the terminal (for example <span className="font-mono text-lime-400">npm run dev</span>), then load its port here.
+                                        <p className="mt-3 text-[14px] font-medium text-slate-200">
+                                            {runState === 'installing' ? 'Installing & starting…' : runState === 'error' ? 'Run failed' : 'No preview running yet'}
                                         </p>
-                                        <button className="btn-primary mt-5 !px-4 !py-2 text-[13px]"
-                                            onClick={() => { setPreviewLoaded(true); setPreviewKey((k) => k + 1); }}>
-                                            Load preview
-                                        </button>
+                                        <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-500">
+                                            {runState === 'installing'
+                                                ? 'Dependencies are installing and your app is starting. Logs are in the Output tab.'
+                                                : runState === 'error'
+                                                    ? (runError || 'Check the Output tab for logs.')
+                                                    : 'Press Run to install dependencies, start your project and load the preview here.'}
+                                        </p>
+                                        {runState !== 'installing' && (
+                                            <button className="btn-primary mt-5 !px-4 !py-2 text-[13px]" onClick={handleRunToggle}>
+                                                Run project
+                                            </button>
+                                        )}
                                     </div>
                                 )}
                                 <p className="mt-3 text-[12px] text-slate-500">
-                                    Start your dev server in the terminal, then point the preview at its port.
+                                    {runState === 'running'
+                                        ? 'Live preview of your running project. Refresh after code changes, or open it in a new tab.'
+                                        : 'Preview loads automatically when your project is running.'}
                                 </p>
                             </div>
                         ) : (
@@ -274,6 +350,9 @@ const IDELayout: React.FC = () => {
                     <span>{activeFile ? activeFile.name.split('.').pop()?.toUpperCase() : 'TEXT'}</span>
                     <span className={terminalOpen ? 'text-lime-400' : 'text-slate-500'}>
                         ● Terminal {terminalOpen ? 'open' : 'closed'}
+                    </span>
+                    <span className={runState === 'running' ? 'text-lime-400' : runState === 'installing' ? 'text-amber-400' : runState === 'error' ? 'text-red-400' : 'text-slate-500'}>
+                        ● {runState === 'running' ? 'Running' : runState === 'installing' ? 'Installing…' : runState === 'error' ? 'Run error' : 'Not running'}
                     </span>
                 </span>
                 <CircleAlert size={11} className="sm:hidden" />
