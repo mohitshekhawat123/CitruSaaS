@@ -79,6 +79,7 @@ const TerminalPanel: React.FC<TerminalPanelProps> = ({ onClose }) => {
         };
 
         socket.onopen = () => {
+            if (disposed) return;
             // Authenticate in the first message so the token stays out of URLs.
             socket.send(JSON.stringify({
                 type: 'auth',
@@ -90,6 +91,7 @@ const TerminalPanel: React.FC<TerminalPanelProps> = ({ onClose }) => {
         };
 
         socket.onmessage = (event) => {
+            if (disposed) return;
             let msg: { type?: string; data?: string; message?: string; exitCode?: number };
             try {
                 msg = JSON.parse(event.data as string);
@@ -139,7 +141,8 @@ const TerminalPanel: React.FC<TerminalPanelProps> = ({ onClose }) => {
         resizeObserver.observe(container);
         }, 300);
 
-        return () => {
+        const disconnect = () => {
+            if (disposed) return;
             disposed = true;
             clearTimeout(connectTimer);
             resizeObserver?.disconnect();
@@ -147,7 +150,19 @@ const TerminalPanel: React.FC<TerminalPanelProps> = ({ onClose }) => {
             ws?.close();
             term.dispose();
         };
-    }, [reconnectKey]);
+        const restore = (event: PageTransitionEvent) => {
+            if (event.persisted) reconnect();
+        };
+        window.addEventListener('pagehide', disconnect);
+        window.addEventListener('pageshow', restore);
+        window.addEventListener('projectChange', reconnect);
+        return () => {
+            window.removeEventListener('pagehide', disconnect);
+            window.removeEventListener('pageshow', restore);
+            window.removeEventListener('projectChange', reconnect);
+            disconnect();
+        };
+    }, [reconnectKey, reconnect]);
 
     const tabBtn = (id: 'terminal' | 'output' | 'problems', label: React.ReactNode) => (
         <button type="button" onClick={() => setTab(id)} aria-pressed={tab === id}

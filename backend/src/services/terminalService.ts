@@ -66,12 +66,17 @@ interface Session {
   projectId: string;
   workspaceDir: string;
   shell: pty.IPty;
+  initialHashes: Map<string, string>;
   lastActivity: number;
   startedAt: number;
   finished: boolean;
 }
 
 const activeSessions = new Set<Session>();
+// Rebuilding the workspace removes its previous contents. Wait for any
+// in-flight startup or final sync before allowing another rebuild.
+const workspaceJobs = new Map<string, Promise<unknown>>();
+const startingUsers = new Map<string, string>();
 
 function send(ws: WebSocket, payload: Record<string, unknown>): void {
   if (ws.readyState === WebSocket.OPEN) {
@@ -107,14 +112,15 @@ function resolveInsideWorkspace(workspaceDir: string, relPath: string): string |
   return target;
 }
 
-async function materializeProject(projectId: string, workspaceDir: string): Promise<number> {
+async function materializeProject(projectId: string, workspaceDir: string) {
   // The DB is the source of truth; start from a clean workspace so stale
   // files from an earlier session cannot leak into this one.
-  await fs.rm(workspaceDir, { recursive: true, force: true });
+  // Windows can hold the working directory briefly after ConPTY closes.
+  await fs.rm(workspaceDir, { recursive: true, force: true, maxRetries: 7 });
   await fs.mkdir(workspaceDir, { recursive: true });
 
   const files = await prisma.file.findMany({ where: { projectId } });
-  let written = 0;
+  const hashes = new Map<string, string>();
   for (const file of files) {
     const relPath = sanitizeRelativePath(file.path);
     if (!relPath) continue;
@@ -125,10 +131,10 @@ async function materializeProject(projectId: string, workspaceDir: string): Prom
     } else {
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.writeFile(target, file.content ?? "", "utf8");
-      written += 1;
+      hashes.set(relPath, createHash("sha256").update(file.content ?? "").digest("hex"));
     }
   }
-  return written;
+  return hashes;
 }
 
 async function collectWorkspaceFiles(
@@ -176,6 +182,8 @@ async function syncWorkspaceBack(session: Session): Promise<void> {
     const buffer = await fs.readFile(file.absPath).catch(() => null);
     if (!buffer || buffer.includes(0)) continue; // skip binary files
     const content = buffer.toString("utf8");
+    // An unchanged shell copy must not overwrite a newer editor save.
+    if (session.initialHashes.get(file.relPath) === createHash("sha256").update(content).digest("hex")) continue;
 
     const record = byPath.get(file.relPath);
     if (record) {
@@ -258,19 +266,22 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
   let session: Session | null = null;
   let authenticating = false;
 
-  const finish = () => {
+  const finish = (exited = false) => {
     if (!session || session.finished) return;
     session.finished = true;
     activeSessions.delete(session);
-    try {
-      session.shell.kill();
-    } catch {
-      // shell already exited
+    if (!exited) {
+      try {
+        session.shell.kill();
+      } catch {
+        // shell already exited
+      }
     }
-    // Fire-and-forget sync-back; failures are logged, never thrown into ws.
-    syncWorkspaceBack(session).catch((err) =>
+    const { projectId } = session;
+    const sync = syncWorkspaceBack(session).catch((err) =>
       console.error("[terminal] sync-back failed:", err),
-    );
+    ).finally(() => workspaceJobs.delete(projectId));
+    workspaceJobs.set(projectId, sync);
   };
 
   ws.on("close", () => {
@@ -280,6 +291,7 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
   ws.on("error", () => {
     clearTimeout(authTimer);
     finish();
+    ws.terminate();
   });
 
   ws.on("message", async (raw) => {
@@ -307,9 +319,19 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
         const decoded = jwt.verify(token, secret) as { userId?: string };
         if (!decoded.userId) throw new Error("Invalid token");
 
+        const project = await prisma.project.findUnique({ where: { id: projectId } });
+        if (!project) throw new Error("Project not found");
+        if (!project.userId || project.userId !== decoded.userId) {
+          throw new Error("You do not own this project");
+        }
+        while (workspaceJobs.has(projectId) && ws.readyState === WebSocket.OPEN) {
+          await workspaceJobs.get(projectId);
+        }
+        if (ws.readyState !== WebSocket.OPEN) return;
+
         const userSessionCount = [...activeSessions].filter(
           (s) => s.userId === decoded.userId,
-        ).length;
+        ).length + [...startingUsers.values()].filter(id => id === decoded.userId).length;
         if (userSessionCount >= MAX_SESSIONS_PER_USER) {
           throw new Error("Too many terminal sessions open");
         }
@@ -317,17 +339,25 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
           throw new Error("A terminal is already open for this project");
         }
 
-        const project = await prisma.project.findUnique({ where: { id: projectId } });
-        if (!project) throw new Error("Project not found");
-        if (!project.userId || project.userId !== decoded.userId) {
-          throw new Error("You do not own this project");
-        }
-
         const workspaceDir = path.join(workspacesRoot, projectId);
-        const fileCount = await materializeProject(projectId, workspaceDir);
+        startingUsers.set(projectId, decoded.userId);
+        const startup = materializeProject(projectId, workspaceDir);
+        workspaceJobs.set(projectId, startup.catch(() => undefined));
+        let initialHashes;
+        try {
+          initialHashes = await startup;
+        } finally {
+          startingUsers.delete(projectId);
+          workspaceJobs.delete(projectId);
+        }
+        if (ws.readyState !== WebSocket.OPEN) return;
+        const fileCount = initialHashes.size;
 
         const { file, args } = defaultShell();
         const shell = pty.spawn(file, args, {
+          // The bundled ConPTY closes via its input handle, avoiding a
+          // console lookup after a rapidly disconnected shell has exited.
+          useConptyDll: process.platform === "win32",
           name: "xterm-256color",
           cols: clamp(msg.cols, 20, 400, 80),
           rows: clamp(msg.rows, 5, 200, 24),
@@ -339,6 +369,7 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
           userId: decoded.userId,
           projectId,
           workspaceDir,
+          initialHashes,
           shell,
           lastActivity: Date.now(),
           startedAt: Date.now(),
@@ -352,7 +383,7 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
         });
         shell.onExit(({ exitCode }) => {
           send(ws, { type: "exit", exitCode });
-          finish();
+          finish(true);
           ws.close(1000, "Shell exited");
         });
 
