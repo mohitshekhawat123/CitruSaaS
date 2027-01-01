@@ -17,7 +17,7 @@ router.post("/projects/:id/run", async (req: Request, res: Response) => {
   const project = await requireOwnedProject(req, res, req.params.id);
   if (!project) return;
   const result = startRun(project.id, (req as AuthedRequest).user.userId);
-  if (!result.ok) return res.status(result.status).json({ error: result.error });
+  if (!result.ok) return res.status(result.httpStatus).json({ error: result.error });
   res.json(result.status);
 });
 

@@ -324,9 +324,9 @@ async function pipeline(record: RunRecord): Promise<void> {
   }
 }
 
-export function startRun(projectId: string, userId: string): { ok: true; status: RunStatus } | { ok: false; status: number; error: string } {
+export function startRun(projectId: string, userId: string): { ok: true; status: RunStatus } | { ok: false; httpStatus: number; error: string } {
   if (!isRunEnabled()) {
-    return { ok: false, status: 403, error: "Run is disabled on this server (ENABLE_RUN)." };
+    return { ok: false, httpStatus: 403, error: "Run is disabled on this server (ENABLE_RUN)." };
   }
   const existing = runs.get(projectId);
   if (existing && (existing.state === "installing" || existing.state === "running")) {
@@ -336,7 +336,7 @@ export function startRun(projectId: string, userId: string): { ok: true; status:
     (r) => r.userId === userId && (r.state === "installing" || r.state === "running"),
   ).length;
   if (activeForUser >= MAX_RUNS_PER_USER) {
-    return { ok: false, status: 429, error: `You already have ${MAX_RUNS_PER_USER} projects running. Stop one first.` };
+    return { ok: false, httpStatus: 429, error: `You already have ${MAX_RUNS_PER_USER} projects running. Stop one first.` };
   }
   const record: RunRecord = {
     projectId, userId, state: "installing", port: null, startedAt: null,
