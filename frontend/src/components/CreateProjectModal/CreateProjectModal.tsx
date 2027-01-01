@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '../../services/api';
 import React, { useState, useEffect } from 'react';
-import { Framework, Module, frameworks } from '../../types/config';
+import { Framework, frameworks, StackSelection, defaultStack, validateStack } from '../../types/config';
+import StackPicker from '../StackPicker/StackPicker';
 import { useNavigate } from 'react-router-dom';
 import { Check, FolderPlus, Globe, Lock, Plus, X } from 'lucide-react';
 
@@ -24,48 +25,24 @@ const CreateProjectModal: React.FC<CreateProjectModalProps> = ({ isOpen, onClose
     const [projectName, setProjectName] = useState('');
     const [description, setDescription] = useState('');
     const [selectedFramework, setSelectedFramework] = useState<Framework | null>(framework);
-    const [selectedModules, setSelectedModules] = useState<string[]>([]);
-    const [modules, setModules] = useState<Module[]>([]);
     const [privacy, setPrivacy] = useState<'public' | 'private'>('public');
-    const [pendingModule, setPendingModule] = useState<Module | null>(null);
-    const [selectedModuleTypes, setSelectedModuleTypes] = useState<Record<string, 'js' | 'ts'>>({});
+    const [stack, setStack] = useState<StackSelection>(defaultStack);
+    const [error, setError] = useState('');
     const [isCreating, setIsCreating] = useState(false);
     const navigate = useNavigate();
 
     useEffect(() => {
         if (isOpen) {
             setSelectedFramework(framework);
-            setModules(framework?.modules || []);
-            setSelectedModules([]);
+            setStack(defaultStack);
+            setError('');
             setPrivacy('public');
         }
     }, [framework, isOpen]);
 
     const pickTemplate = (fw: Framework | null) => {
         setSelectedFramework(fw);
-        setModules(fw?.modules || []);
-        setSelectedModules([]);
-        setSelectedModuleTypes({});
-    };
-
-    const toggleModule = (module: Module) => {
-        const moduleId = module.id;
-        if (selectedModules.includes(moduleId)) {
-            setSelectedModules((prev) => prev.filter((id) => id !== moduleId));
-            setSelectedModuleTypes((types) => { const next = { ...types }; delete next[moduleId]; return next; });
-        } else if (module.requiresFileType) {
-            setPendingModule(module);
-        } else {
-            setSelectedModules((prev) => [...prev, moduleId]);
-        }
-    };
-
-    const handleFileTypeSelect = (type: 'js' | 'ts') => {
-        if (pendingModule) {
-            setSelectedModuleTypes((prev) => ({ ...prev, [pendingModule.id]: type }));
-            setSelectedModules((prev) => [...prev, pendingModule.id]);
-            setPendingModule(null);
-        }
+        setError('');
     };
 
     const handleCreate = async () => {
@@ -88,28 +65,21 @@ const CreateProjectModal: React.FC<CreateProjectModalProps> = ({ isOpen, onClose
                 const data = await res.json();
                 localStorage.setItem('currentProjectId', data.id);
                 window.dispatchEvent(new Event('projectChange'));
-                try {
-                    await fetch(`${API_BASE_URL}/files/init`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ projectId: data.id }),
-                    });
-                } catch (err) {
-                    console.error('Failed to init workspace', err);
+                const isNodeStack = selectedFramework?.id === 'node';
+                if (isNodeStack) {
+                    const stackError = validateStack(stack);
+                    if (stackError) { setError(stackError); setIsCreating(false); return; }
                 }
-                for (const moduleId of selectedModules) {
-                    const moduleDef = modules.find((m) => m.id === moduleId);
-                    if (moduleDef?.requiresFileType) {
-                        try {
-                            await fetch(`${API_BASE_URL}/files/template`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ moduleId, fileType: selectedModuleTypes[moduleId], projectId: data.id }),
-                            });
-                        } catch (err) {
-                            console.error('Failed to copy template', err);
-                        }
-                    }
+                const initRes = await fetch(`${API_BASE_URL}/files/init`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ projectId: data.id, ...(isNodeStack ? { stack } : {}) }),
+                });
+                if (!initRes.ok) {
+                    const initData = await initRes.json().catch(() => ({}));
+                    setError(initData.error || 'Failed to generate project');
+                    setIsCreating(false);
+                    return;
                 }
             }
         } catch (err) {
@@ -191,25 +161,11 @@ const CreateProjectModal: React.FC<CreateProjectModalProps> = ({ isOpen, onClose
                         </div>
                     </div>
 
-                    {modules.length > 0 && (
-                        <div>
-                            <p className="mb-3 text-sm font-medium text-slate-200">Modules <span className="font-normal text-slate-500">— scaffolded into the project</span></p>
-                            <div className="grid gap-2.5 sm:grid-cols-2">
-                                {modules.map((module) => {
-                                    const selected = selectedModules.includes(module.id);
-                                    return (
-                                        <button key={module.id} type="button" onClick={() => toggleModule(module)}
-                                            className={`flex items-center gap-3 rounded-lg border px-3.5 py-3 text-left text-[13.5px] font-medium transition ${selected ? 'border-[#f97316] bg-[#2a1a08] text-white' : 'border-[#263449] bg-[#0e141d] text-slate-300 hover:border-[#334155]'}`}>
-                                            <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border ${selected ? 'border-[#f97316] bg-[#f97316] text-[#1a0e02]' : 'border-[#334155] text-transparent'}`}>
-                                                <Check size={11} strokeWidth={4} />
-                                            </span>
-                                            {module.name}
-                                            {selectedModuleTypes[module.id] && <span className="ml-auto font-mono text-[11px] text-[#fdba74]">.{selectedModuleTypes[module.id]}</span>}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
+                    {selectedFramework?.id === 'node' && (
+                        <StackPicker value={stack} onChange={setStack} />
+                    )}
+                    {error && (
+                        <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-[13.5px] text-red-300">{error}</p>
                     )}
                 </div>
 
@@ -220,17 +176,6 @@ const CreateProjectModal: React.FC<CreateProjectModalProps> = ({ isOpen, onClose
                     </button>
                 </div>
 
-                {pendingModule && (
-                    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" onClick={() => setPendingModule(null)}>
-                        <div className="w-full max-w-sm rounded-xl border border-[#263449] bg-[#111827] p-6" onClick={(e) => e.stopPropagation()}>
-                            <h3 className="text-[16px] font-semibold text-white">File type for {pendingModule.name}</h3>
-                            <div className="mt-5 grid grid-cols-2 gap-3">
-                                <button className="btn-secondary" onClick={() => handleFileTypeSelect('js')}>JavaScript (.js)</button>
-                                <button className="btn-primary" onClick={() => handleFileTypeSelect('ts')}>TypeScript (.ts)</button>
-                            </div>
-                        </div>
-                    </div>
-                )}
             </div>
         </div>
     );

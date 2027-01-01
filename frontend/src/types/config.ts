@@ -1,10 +1,7 @@
-import React from 'react';
-
 export interface Module {
   id: string;
   name: string;
   selected?: boolean;
-  requiresFileType?: boolean;
 }
 
 export interface Framework {
@@ -38,16 +35,7 @@ export const frameworks: Framework[] = [
     name: 'Node.js',
     description: 'Node.js is an open-source, cross-platform, back-end JavaScript runtime environment.',
     installs: '+ 6.3M',
-    modules: [
-      { id: 'oauth', name: 'OAuth Setup', requiresFileType: true },
-      { id: 'jwt', name: 'JWT Setup', requiresFileType: true },
-      { id: 'sessions', name: 'Sessions Setup', requiresFileType: true },
-      { id: 'websocket', name: 'WebSocket Setup', requiresFileType: true },
-      { id: 'stripe', name: 'Stripe Payments Gateway Setup', requiresFileType: true },
-      { id: 'mongodb', name: 'MongoDB Setup', requiresFileType: true },
-      { id: 'postgre', name: 'PostgreSQL Setup', requiresFileType: true },
-      { id: 'zod', name: 'ZOD Setup', requiresFileType: true },
-    ]
+    modules: []
   },
   {
     id: 'cpp',
@@ -74,3 +62,80 @@ export const frameworks: Framework[] = [
     isPremium: true
   }
 ];
+
+// ---------------------------------------------------------------------------
+// Stack selection model (mirrors backend/src/config/stack.ts).
+// Language / Auth / Database are single-choice categories; Extras are
+// multi-select. The backend re-validates, so invalid combos cannot be saved.
+// ---------------------------------------------------------------------------
+
+export type StackLanguage = 'javascript' | 'typescript';
+export type StackAuth = 'jwt' | 'oauth' | 'sessions' | 'none';
+export type StackDatabase = 'mongodb' | 'postgresql' | 'none';
+export type StackExtra = 'websocket' | 'stripe' | 'zod';
+
+export interface StackSelection {
+  language: StackLanguage;
+  auth: StackAuth;
+  database: StackDatabase;
+  extras: StackExtra[];
+}
+
+export const defaultStack: StackSelection = {
+  language: 'typescript',
+  auth: 'jwt',
+  database: 'mongodb',
+  extras: ['zod'],
+};
+
+export interface StackOption<T extends string> {
+  id: T;
+  name: string;
+  blurb: string;
+}
+
+export const languageOptions: StackOption<StackLanguage>[] = [
+  { id: 'typescript', name: 'TypeScript', blurb: 'Typed, compiled with tsc' },
+  { id: 'javascript', name: 'JavaScript', blurb: 'Plain ESM, no build step' },
+];
+
+export const authOptions: StackOption<StackAuth>[] = [
+  { id: 'jwt', name: 'JWT', blurb: 'Register/login + Bearer token' },
+  { id: 'oauth', name: 'Google OAuth', blurb: 'Sign in with Google' },
+  { id: 'sessions', name: 'Sessions', blurb: 'Cookie-based sessions' },
+  { id: 'none', name: 'No auth', blurb: 'Add it later from Modules' },
+];
+
+export const databaseOptions: StackOption<StackDatabase>[] = [
+  { id: 'mongodb', name: 'MongoDB', blurb: 'Mongoose + example CRUD' },
+  { id: 'postgresql', name: 'PostgreSQL', blurb: 'pg pool + example CRUD' },
+  { id: 'none', name: 'No database', blurb: 'Add it later from Modules' },
+];
+
+export const extraOptions: StackOption<StackExtra>[] = [
+  { id: 'zod', name: 'Zod validation', blurb: 'Request validation middleware' },
+  { id: 'websocket', name: 'WebSocket', blurb: 'Realtime ws server on /ws' },
+  { id: 'stripe', name: 'Stripe payments', blurb: 'Checkout + webhook receiver' },
+];
+
+export function validateStack(s: StackSelection): string | null {
+  if (!languageOptions.some((o) => o.id === s.language)) return 'Choose JavaScript or TypeScript';
+  if (!authOptions.some((o) => o.id === s.auth)) return 'Choose only one auth method';
+  if (!databaseOptions.some((o) => o.id === s.database)) return 'Choose only one database';
+  if (s.extras.some((e) => !extraOptions.some((o) => o.id === e))) return 'Unknown extra module';
+  return null;
+}
+
+export function describeStack(s: StackSelection): string {
+  const name = <T extends string>(opts: StackOption<T>[], id: T) =>
+    opts.find((o) => o.id === id)?.name ?? id;
+  return [
+    name(languageOptions, s.language),
+    'Express',
+    s.auth !== 'none' ? name(authOptions, s.auth) : null,
+    s.database !== 'none' ? name(databaseOptions, s.database) : null,
+    ...s.extras.map((e) => name(extraOptions, e)),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
