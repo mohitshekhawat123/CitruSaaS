@@ -6,7 +6,7 @@
 // is pure (selection -> file map) so it can be tested without a database;
 // fileController writes the map into DB File records.
 //
-// To add a module later (Redis, Razorpay, ...): write one manifest below
+// To add a module later: write one manifest below
 // and add its id to STACK_EXTRAS in config/stack.ts. Nothing else changes.
 
 import type { StackSelection } from "../config/stack.js";
@@ -184,6 +184,89 @@ const stripeManifest: ModuleManifest = {
   readme: ["Stripe: `POST /api/payments/checkout-session` with `{ \"amount\": 49900, \"currency\": \"inr\", \"name\": \"Pro plan\" }` returns a Checkout URL. Webhook receiver at `POST /api/payments/webhook` (raw body, signature verified when `STRIPE_WEBHOOK_SECRET` is set)."],
 };
 
+const redisManifest: ModuleManifest = {
+  id: "redis",
+  label: "Redis cache",
+  dependencies: { ioredis: "^5.4.2" },
+  env: [{ name: "REDIS_URL", placeholder: "redis://127.0.0.1:6379", comment: "Redis connection string" }],
+  files: (ext) => [{ path: `src/modules/cache.${ext}`, content: redisCode(ext) }],
+  imports: () => [`import cacheRouter from "./modules/cache.js";`],
+  routes: [`app.use("/api/cache", cacheRouter);`],
+  readme: ["Redis cache via ioredis: set `REDIS_URL` in `.env` (or the CitruSaaS Env Manager). `POST /api/cache` with `{ \"key\": \"k\", \"value\": \"v\", \"ttlSeconds\": 60 }`, `GET /api/cache/:key`, `DELETE /api/cache/:key`. Returns 503 until Redis is configured/reachable."],
+};
+
+const razorpayManifest: ModuleManifest = {
+  id: "razorpay",
+  label: "Razorpay payments",
+  dependencies: { razorpay: "^2.9.6" },
+  env: [
+    { name: "RAZORPAY_KEY_ID", placeholder: "rzp_test_replace_me", comment: "Razorpay key id (test mode)" },
+    { name: "RAZORPAY_KEY_SECRET", placeholder: "replace_me", comment: "Razorpay key secret" },
+    { name: "RAZORPAY_WEBHOOK_SECRET", placeholder: "replace_me", comment: "Razorpay webhook secret" },
+  ],
+  files: (ext) => [{ path: `src/modules/razorpay.${ext}`, content: razorpayCode(ext) }],
+  imports: () => [`import razorpayRouter, { razorpayWebhook } from "./modules/razorpay.js";`],
+  preRoutes: [`app.post("/api/razorpay/webhook", express.raw({ type: "application/json" }), razorpayWebhook);`],
+  routes: [`app.use("/api/razorpay", razorpayRouter);`],
+  readme: ["Razorpay: `POST /api/razorpay/orders` with `{ \"amount\": 49900, \"currency\": \"INR\" }` (paise) creates an order for Razorpay Checkout; `POST /api/razorpay/verify` checks the checkout signature; webhook receiver at `POST /api/razorpay/webhook` (raw body, signature verified). Returns 503 until keys are set."],
+};
+
+const resendManifest: ModuleManifest = {
+  id: "resend",
+  label: "Resend email",
+  dependencies: { resend: "^4.5.1" },
+  env: [
+    { name: "RESEND_API_KEY", placeholder: "re_replace_me", comment: "Resend API key" },
+    { name: "EMAIL_FROM", placeholder: "onboarding@resend.dev", comment: "Verified sender address" },
+  ],
+  files: (ext) => [{ path: `src/modules/email.${ext}`, content: resendCode(ext) }],
+  imports: () => [`import emailRouter from "./modules/email.js";`],
+  routes: [`app.use("/api/email", emailRouter);`],
+  readme: ["Resend email: `POST /api/email/send` with `{ \"to\": \"user@example.com\", \"subject\": \"Hello\", \"html\": \"<p>Hi</p>\" }`. Set `RESEND_API_KEY` and a verified `EMAIL_FROM`. Returns 503 until configured."],
+};
+
+const cloudinaryManifest: ModuleManifest = {
+  id: "cloudinary",
+  label: "Cloudinary uploads",
+  dependencies: { cloudinary: "^2.6.0", multer: "^2.0.1" },
+  devDependencies: { "@types/multer": "^1.4.12" },
+  env: [
+    { name: "CLOUDINARY_CLOUD_NAME", placeholder: "your-cloud-name", comment: "Cloudinary cloud name" },
+    { name: "CLOUDINARY_API_KEY", placeholder: "replace_me", comment: "Cloudinary API key" },
+    { name: "CLOUDINARY_API_SECRET", placeholder: "replace_me", comment: "Cloudinary API secret" },
+  ],
+  files: (ext) => [{ path: `src/modules/upload.${ext}`, content: cloudinaryCode(ext) }],
+  imports: () => [`import uploadRouter from "./modules/upload.js";`],
+  routes: [`app.use("/api/upload", uploadRouter);`],
+  readme: ["Cloudinary uploads: `POST /api/upload` as multipart form-data with a `file` field (max 5 MB, kept in memory, streamed to Cloudinary) returns the hosted `url`. Returns 503 until Cloudinary env vars are set."],
+};
+
+const swaggerManifest: ModuleManifest = {
+  id: "swagger",
+  label: "Swagger / OpenAPI docs",
+  dependencies: { "swagger-ui-express": "^5.0.1" },
+  devDependencies: { "@types/swagger-ui-express": "^4.1.8" },
+  env: [],
+  files: (ext) => [{ path: `src/modules/docs.${ext}`, content: swaggerCode(ext) }],
+  imports: () => [`import docsRouter from "./modules/docs.js";`],
+  routes: [`app.use("/api/docs", docsRouter);`],
+  readme: ["API docs: interactive Swagger UI at `GET /api/docs`, raw OpenAPI JSON at `GET /api/docs/openapi.json`. Edit the spec in `src/modules/docs` as you add routes."],
+};
+
+const dockerManifest: ModuleManifest = {
+  id: "docker",
+  label: "Docker",
+  dependencies: {},
+  env: [],
+  files: (ext, ts) => [
+    { path: "Dockerfile", content: dockerfileCode(ts) },
+    { path: ".dockerignore", content: "node_modules\n.env\ndist\n*.log\n.git\n" },
+    { path: "docker-compose.yml", content: dockerComposeCode() },
+  ],
+  readme: ["Docker: `docker compose up --build` builds and runs the app on http://localhost:5000 (reads `.env` via compose). The image never contains `node_modules` from your machine or your `.env` file."],
+};
+
+
 const MANIFESTS: Record<string, ModuleManifest> = {
   jwt: jwtManifest,
   oauth: oauthManifest,
@@ -193,6 +276,12 @@ const MANIFESTS: Record<string, ModuleManifest> = {
   zod: zodManifest,
   websocket: websocketManifest,
   stripe: stripeManifest,
+  redis: redisManifest,
+  razorpay: razorpayManifest,
+  resend: resendManifest,
+  cloudinary: cloudinaryManifest,
+  swagger: swaggerManifest,
+  docker: dockerManifest,
 };
 
 /** Env vars a selection needs (for the Env Manager's required list). */
@@ -378,7 +467,7 @@ ${manifests.map((m) => `- **${m.label}** — ${m.readme.join(" ")}`).join("\n") 
 ## Notes
 
 - \`node_modules/\` is never committed or downloaded with the project ZIP — \`npm install\` recreates it from \`package.json\`.
-- Secrets live in \`.env\` (git-ignored). \`.env.example\` lists every variable this stack needs.
+- Secrets live in \`.env\` (git-ignored). \`.env.example\` lists every variable this stack needs. Inside CitruSaaS, set them in the **Env Manager** panel instead — they are encrypted and injected when you press Run (never into the terminal or the ZIP).
 - Your stack selection is recorded in \`citrusaas.json\`; adding modules from CitruSaaS regenerates the generated files.
 `;
 
@@ -927,3 +1016,336 @@ export async function stripeWebhook(req${ts ? ": any" : ""}, res${ts ? ": any" :
 export default router;
 `;
 }
+function redisCode(ext: string): string {
+  const ts = ext === "ts";
+  return `// Redis cache module — generated by CitruSaaS.
+import { Router } from "express";
+import Redis from "ioredis";
+
+const router = Router();
+let client${ts ? ": any" : ""} = null;
+
+function redis() {
+  const url = process.env.REDIS_URL;
+  if (!url || url.includes("replace_me")) return null;
+  if (!client) {
+    client = new Redis(url, {
+      lazyConnect: true,
+      maxRetriesPerRequest: 1,
+      connectTimeout: 3000,
+      retryStrategy: () => null,
+    });
+    client.on("error", () => {}); // handled per-request below
+  }
+  return client;
+}
+
+async function withRedis(res${ts ? ": any" : ""}, fn${ts ? ": (r: any) => Promise<any>" : ""}) {
+  const r = redis();
+  if (!r) return res.status(503).json({ error: "REDIS_URL is not set in .env" });
+  try {
+    if (r.status === "wait") await r.connect();
+    return await fn(r);
+  } catch (err${ts ? ": any" : ""}) {
+    return res.status(503).json({ error: "Redis is not reachable: " + err.message });
+  }
+}
+
+router.get("/health", async (_req, res) =>
+  withRedis(res, async (r) => res.json({ redis: await r.ping() }))
+);
+
+router.get("/:key", async (req, res) =>
+  withRedis(res, async (r) => {
+    const value = await r.get(req.params.key);
+    if (value === null) return res.status(404).json({ error: "Key not found" });
+    return res.json({ key: req.params.key, value });
+  })
+);
+
+router.post("/", async (req, res) => {
+  const { key, value, ttlSeconds } = req.body || {};
+  if (!key || value === undefined) {
+    return res.status(400).json({ error: "key and value are required" });
+  }
+  return withRedis(res, async (r) => {
+    if (ttlSeconds) await r.set(key, String(value), "EX", Number(ttlSeconds));
+    else await r.set(key, String(value));
+    return res.status(201).json({ key, value: String(value) });
+  });
+});
+
+router.delete("/:key", async (req, res) =>
+  withRedis(res, async (r) => res.json({ deleted: await r.del(req.params.key) }))
+);
+
+export default router;
+`;
+}
+
+function razorpayCode(ext: string): string {
+  const ts = ext === "ts";
+  return `// Razorpay payments module — generated by CitruSaaS.
+import { Router } from "express";
+import crypto from "node:crypto";
+import Razorpay from "razorpay";
+
+const router = Router();
+
+function client() {
+  const key_id = process.env.RAZORPAY_KEY_ID;
+  const key_secret = process.env.RAZORPAY_KEY_SECRET;
+  if (!key_id || !key_secret || key_id.includes("replace_me") || key_secret === "replace_me") return null;
+  return new Razorpay({ key_id, key_secret });
+}
+
+router.post("/orders", async (req, res) => {
+  const razorpay = client();
+  if (!razorpay) return res.status(503).json({ error: "RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET are not set in .env" });
+  const { amount, currency = "INR", receipt } = req.body || {};
+  if (!amount || Number(amount) <= 0) {
+    return res.status(400).json({ error: "amount (in paise, e.g. 49900 = Rs 499) is required" });
+  }
+  try {
+    const order = await razorpay.orders.create({
+      amount: Number(amount),
+      currency,
+      receipt: receipt || "receipt_" + Date.now(),
+    });
+    return res.status(201).json({ order, keyId: process.env.RAZORPAY_KEY_ID });
+  } catch (err${ts ? ": any" : ""}) {
+    return res.status(502).json({ error: err.message || "Razorpay order failed" });
+  }
+});
+
+/** Verify the signature Razorpay Checkout returns after a payment. */
+router.post("/verify", (req, res) => {
+  const secret = process.env.RAZORPAY_KEY_SECRET;
+  if (!secret || secret === "replace_me") {
+    return res.status(503).json({ error: "RAZORPAY_KEY_SECRET is not set in .env" });
+  }
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
+  if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+    return res.status(400).json({ error: "razorpay_order_id, razorpay_payment_id and razorpay_signature are required" });
+  }
+  const expected = crypto
+    .createHmac("sha256", secret)
+    .update(razorpay_order_id + "|" + razorpay_payment_id)
+    .digest("hex");
+  const ok =
+    expected.length === String(razorpay_signature).length &&
+    crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(String(razorpay_signature)));
+  return res.status(ok ? 200 : 400).json({ verified: ok });
+});
+
+/** Mounted with express.raw() before JSON parsing — see src/app. */
+export async function razorpayWebhook(req${ts ? ": any" : ""}, res${ts ? ": any" : ""}) {
+  const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  if (!secret || secret === "replace_me") {
+    return res.status(503).json({ error: "RAZORPAY_WEBHOOK_SECRET is not set in .env" });
+  }
+  const signature = req.headers["x-razorpay-signature"] || "";
+  const expected = crypto.createHmac("sha256", secret).update(req.body).digest("hex");
+  const ok =
+    expected.length === String(signature).length &&
+    crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(String(signature)));
+  if (!ok) return res.status(400).json({ error: "Webhook signature verification failed" });
+  try {
+    const event = JSON.parse(req.body.toString("utf8"));
+    console.log("Razorpay webhook:", event.event);
+  } catch { /* signature was valid; body shape is Razorpay's concern */ }
+  return res.json({ received: true });
+}
+
+export default router;
+`;
+}
+
+function resendCode(ext: string): string {
+  const ts = ext === "ts";
+  return `// Resend email module — generated by CitruSaaS.
+import { Router } from "express";
+import { Resend } from "resend";
+
+const router = Router();
+
+export async function sendEmail({ to, subject, html, text }${ts ? ": any" : ""}) {
+  const key = process.env.RESEND_API_KEY;
+  if (!key || key.includes("replace_me")) {
+    throw new Error("RESEND_API_KEY is not set in .env");
+  }
+  const resend = new Resend(key);
+  const { data, error } = await resend.emails.send({
+    from: process.env.EMAIL_FROM || "onboarding@resend.dev",
+    to,
+    subject,
+    html: html || undefined,
+    text: text || undefined,
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+router.post("/send", async (req, res) => {
+  const { to, subject, html, text } = req.body || {};
+  if (!to || !subject || (!html && !text)) {
+    return res.status(400).json({ error: "to, subject and html (or text) are required" });
+  }
+  if (!process.env.RESEND_API_KEY || process.env.RESEND_API_KEY.includes("replace_me")) {
+    return res.status(503).json({ error: "RESEND_API_KEY is not set in .env" });
+  }
+  try {
+    const data = await sendEmail({ to, subject, html, text });
+    return res.status(201).json({ id: data?.id });
+  } catch (err${ts ? ": any" : ""}) {
+    return res.status(502).json({ error: err.message });
+  }
+});
+
+export default router;
+`;
+}
+
+function cloudinaryCode(ext: string): string {
+  const ts = ext === "ts";
+  return `// Cloudinary upload module — generated by CitruSaaS.
+// Files are kept in memory (multer) and streamed to Cloudinary;
+// nothing is written to local disk.
+import { Router } from "express";
+import multer from "multer";
+import { v2 as cloudinary } from "cloudinary";
+
+const router = Router();
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
+
+function configured() {
+  const { CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET } = process.env;
+  if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_API_KEY || !CLOUDINARY_API_SECRET) return false;
+  if (CLOUDINARY_API_KEY === "replace_me" || CLOUDINARY_API_SECRET === "replace_me") return false;
+  cloudinary.config({
+    cloud_name: CLOUDINARY_CLOUD_NAME,
+    api_key: CLOUDINARY_API_KEY,
+    api_secret: CLOUDINARY_API_SECRET,
+    secure: true,
+  });
+  return true;
+}
+
+router.post("/", (req${ts ? ": any" : ""}, res${ts ? ": any" : ""}) => {
+  if (!configured()) {
+    return res.status(503).json({
+      error: "CLOUDINARY_CLOUD_NAME / CLOUDINARY_API_KEY / CLOUDINARY_API_SECRET are not set in .env",
+    });
+  }
+  upload.single("file")(req, res, (err${ts ? ": any" : ""}) => {
+    if (err) return res.status(400).json({ error: err.message });
+    if (!req.file) return res.status(400).json({ error: "Send a file in the 'file' form field" });
+    const stream = cloudinary.uploader.upload_stream(
+      { folder: "citrusaas-uploads", resource_type: "auto" },
+      (uploadErr${ts ? ": any" : ""}, result${ts ? ": any" : ""}) => {
+        if (uploadErr) return res.status(502).json({ error: uploadErr.message });
+        return res.status(201).json({
+          url: result.secure_url,
+          publicId: result.public_id,
+          format: result.format,
+          bytes: result.bytes,
+        });
+      }
+    );
+    stream.end(req.file.buffer);
+  });
+});
+
+export default router;
+`;
+}
+
+function swaggerCode(_ext: string): string {
+  return `// Swagger / OpenAPI docs — generated by CitruSaaS.
+// Interactive UI at /api/docs, raw spec at /api/docs/openapi.json.
+// Add your own paths here as you build routes.
+import { Router } from "express";
+import swaggerUi from "swagger-ui-express";
+
+export const openApiSpec = {
+  openapi: "3.0.3",
+  info: {
+    title: process.env.npm_package_name || "CitruSaaS API",
+    version: "1.0.0",
+    description: "Generated by CitruSaaS. Edit src/modules/docs to document your routes.",
+  },
+  servers: [{ url: "/" }],
+  paths: {
+    "/health": {
+      get: {
+        summary: "Health check",
+        responses: { 200: { description: "Server is up" } },
+      },
+    },
+    "/": {
+      get: {
+        summary: "API root",
+        responses: { 200: { description: "Name and status" } },
+      },
+    },
+  },
+};
+
+const router = Router();
+router.get("/openapi.json", (_req, res) => res.json(openApiSpec));
+router.use("/", swaggerUi.serve, swaggerUi.setup(openApiSpec));
+
+export default router;
+`;
+}
+
+function dockerfileCode(ts: boolean): string {
+  return ts
+    ? `# Generated by CitruSaaS — TypeScript app
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm install --no-audit --no-fund
+COPY tsconfig.json ./
+COPY src ./src
+RUN npm run build
+
+FROM node:22-alpine
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package*.json ./
+RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
+COPY --from=build /app/dist ./dist
+EXPOSE 5000
+CMD ["node", "dist/server.js"]
+`
+    : `# Generated by CitruSaaS — JavaScript app
+FROM node:22-alpine
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package*.json ./
+RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
+COPY src ./src
+EXPOSE 5000
+CMD ["node", "src/server.js"]
+`;
+}
+
+function dockerComposeCode(): string {
+  return `# Generated by CitruSaaS — docker compose up --build
+services:
+  app:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+    env_file:
+      - .env
+    restart: unless-stopped
+`;
+}
+

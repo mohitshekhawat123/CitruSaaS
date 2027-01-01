@@ -6,7 +6,9 @@
 export type StackLanguage = "javascript" | "typescript";
 export type StackAuth = "jwt" | "oauth" | "sessions" | "none";
 export type StackDatabase = "mongodb" | "postgresql" | "none";
-export type StackExtra = "websocket" | "stripe" | "zod";
+export type StackExtra =
+  | "websocket" | "stripe" | "zod"
+  | "redis" | "razorpay" | "resend" | "cloudinary" | "swagger" | "docker";
 
 export interface StackSelection {
   language: StackLanguage;
@@ -18,9 +20,12 @@ export interface StackSelection {
 export const STACK_LANGUAGES: StackLanguage[] = ["javascript", "typescript"];
 export const STACK_AUTHS: StackAuth[] = ["jwt", "oauth", "sessions", "none"];
 export const STACK_DATABASES: StackDatabase[] = ["mongodb", "postgresql", "none"];
-// Add future extras (redis, razorpay, ...) here only when a manifest exists
-// for them in services/stackGenerator.ts — never offer unimplemented options.
-export const STACK_EXTRAS: StackExtra[] = ["websocket", "stripe", "zod"];
+// Add future extras here only when a manifest exists for them in
+// services/stackGenerator.ts — never offer unimplemented options.
+export const STACK_EXTRAS: StackExtra[] = [
+  "websocket", "stripe", "zod",
+  "redis", "razorpay", "resend", "cloudinary", "swagger", "docker",
+];
 
 const ALIASES: Record<string, string> = {
   js: "javascript",
@@ -30,6 +35,10 @@ const ALIASES: Record<string, string> = {
   mongo: "mongodb",
   session: "sessions",
   websockets: "websocket",
+  openapi: "swagger",
+  email: "resend",
+  upload: "cloudinary",
+  cache: "redis",
 };
 
 function norm(value: unknown): string {
