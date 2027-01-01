@@ -32,6 +32,9 @@ app.use(cors({
 // Dodo webhook signature verification needs the exact raw body, so capture
 // it before the JSON parser runs.
 app.use("/api/dodo/webhook", express.raw({ type: "application/json" }));
+// Preview proxy BEFORE the JSON parser: it streams the raw request body
+// to the running app (token-authenticated; iframe cannot send JWT headers).
+app.use("/preview", previewProxyHandler);
 app.use(express.json());
 
 app.get("/", (req, res) => {
@@ -59,8 +62,6 @@ app.use("/api", fileRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api", projectRoutes);
 app.use("/api", runRoutes);
-// Preview proxy: token-authenticated (iframe cannot send JWT headers).
-app.use("/preview", previewProxyHandler);
 app.use("/api/dodo", dodoRoutes);
 app.use("/auth", oauthRoutes);
 
