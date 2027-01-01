@@ -7,3 +7,5 @@ output/
 src/generated/
 supabase/.temp/
 workspaces/
+run-workspaces/
+.npm-cache/

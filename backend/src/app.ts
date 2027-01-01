@@ -11,6 +11,7 @@ import oauthRoutes from "./oauth.js";
 import userRoutes from "./routes/userRoutes.js";
 import projectRoutes from "./routes/projectRoutes.js";
 import dodoRoutes from "./routes/dodoRoutes.js";
+import runRoutes, { previewProxyHandler } from "./routes/runRoutes.js";
 
 const app: Application = express();
 
@@ -57,6 +58,9 @@ app.use("/api", generateRoutes);
 app.use("/api", fileRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api", projectRoutes);
+app.use("/api", runRoutes);
+// Preview proxy: token-authenticated (iframe cannot send JWT headers).
+app.use("/preview", previewProxyHandler);
 app.use("/api/dodo", dodoRoutes);
 app.use("/auth", oauthRoutes);
 

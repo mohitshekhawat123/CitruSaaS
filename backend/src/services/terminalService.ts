@@ -96,7 +96,7 @@ function clamp(value: unknown, min: number, max: number, fallback: number): numb
 }
 
 /** Returns a safe relative path inside the workspace, or null to skip. */
-function sanitizeRelativePath(rawPath: string): string | null {
+export function sanitizeRelativePath(rawPath: string): string | null {
   if (!rawPath || rawPath.includes("\0")) return null;
   const normalized = rawPath.replace(/\\/g, "/").replace(/^\/+/, "");
   if (/^[a-zA-Z]:/.test(normalized)) return null; // Windows drive path
@@ -105,7 +105,7 @@ function sanitizeRelativePath(rawPath: string): string | null {
   return segments.join("/");
 }
 
-function resolveInsideWorkspace(workspaceDir: string, relPath: string): string | null {
+export function resolveInsideWorkspace(workspaceDir: string, relPath: string): string | null {
   const target = path.resolve(workspaceDir, relPath);
   const root = path.resolve(workspaceDir);
   if (target !== root && !target.startsWith(root + path.sep)) return null;
@@ -409,15 +409,18 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
   });
 }
 
-export function attachTerminalServer(server: HttpServer): void {
+export function attachTerminalServer(server: HttpServer): WebSocketServer | null {
   if (!isTerminalEnabled()) {
     console.log(
       "[terminal] Integrated terminal disabled (set ENABLE_TERMINAL=true to enable outside local development).",
     );
-    return;
+    return null;
   }
 
-  const wss = new WebSocketServer({ server, path: "/ws/terminal" });
+  // noServer: server.ts routes upgrade requests so the preview proxy can
+  // share the same HTTP server (ws would otherwise abort non-terminal
+  // upgrade handshakes with a 400).
+  const wss = new WebSocketServer({ noServer: true });
   wss.on("connection", (ws, req) => {
     handleConnection(ws, req).catch((err) => {
       console.error("[terminal] connection error:", err);
@@ -447,4 +450,5 @@ export function attachTerminalServer(server: HttpServer): void {
   sweeper.unref();
 
   console.log("[terminal] Integrated terminal enabled at /ws/terminal");
+  return wss;
 }
