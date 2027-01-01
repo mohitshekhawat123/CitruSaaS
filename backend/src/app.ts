@@ -14,6 +14,7 @@ import dodoRoutes from "./routes/dodoRoutes.js";
 import runRoutes, { previewProxyHandler } from "./routes/runRoutes.js";
 import envRoutes from "./routes/envRoutes.js";
 import gitRoutes from "./routes/gitRoutes.js";
+import deployRoutes, { appsProxyHandler } from "./routes/deployRoutes.js";
 
 const app: Application = express();
 
@@ -37,6 +38,8 @@ app.use("/api/dodo/webhook", express.raw({ type: "application/json" }));
 // Preview proxy BEFORE the JSON parser: it streams the raw request body
 // to the running app (token-authenticated; iframe cannot send JWT headers).
 app.use("/preview", previewProxyHandler);
+// Public deployed apps, before JSON parser so bodies stream through.
+app.use("/apps", appsProxyHandler);
 app.use(express.json());
 
 app.get("/", (req, res) => {
@@ -66,6 +69,7 @@ app.use("/api", projectRoutes);
 app.use("/api", runRoutes);
 app.use("/api", envRoutes);
 app.use("/api", gitRoutes);
+app.use("/api", deployRoutes);
 app.use("/api/dodo", dodoRoutes);
 app.use("/auth", oauthRoutes);
 

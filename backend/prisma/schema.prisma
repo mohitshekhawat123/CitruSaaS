@@ -36,6 +36,7 @@ model Project {
   files       File[]
   envVars     ProjectEnvVar[]
   gitConnection ProjectGitConnection?
+  deployment  ProjectDeployment?
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@map("projects")
@@ -97,4 +98,22 @@ model ProjectGitConnection {
   updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
 
   @@map("project_git_connections")
+}
+
+// Per-project public deployment (Docker container behind /apps/:slug).
+// Status is reconciled against Docker container labels on backend boot.
+model ProjectDeployment {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId     String   @unique @db.Uuid
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  slug          String   @unique
+  status        String   @default("stopped") // building|running|stopped|error
+  containerName String?
+  imageTag      String?
+  port          Int?
+  lastError     String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("project_deployments")
 }
