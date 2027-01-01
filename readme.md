@@ -99,6 +99,22 @@ Enabling/disabling (`backend/.env`):
 
 > ⚠️ **Security:** the terminal is a real shell on the host machine. It is intended for local development. Do **not** enable it on a public deployment until each session runs inside a sandbox (for example a Docker container per session with CPU/memory/time limits and no access to host files or secrets).
 
+## ▶️ Run + Preview
+
+Press **Run** in the IDE top bar and CitruSaaS installs your project's dependencies, starts it, and loads it in the Preview panel — no manual terminal commands needed. Install/start logs stream into the **Output** tab; **Stop** kills the process.
+
+How it behaves:
+
+- Project files are materialized to `backend/run-workspaces/<projectId>/` (separate from the terminal workspace). `npm install` uses a shared cache (`backend/.npm-cache/`) and is skipped when `package.json` is unchanged. `node_modules` is never synced back to the database or included in the ZIP download.
+- The `dev` script runs if present, otherwise `start`. The app must listen on `process.env.PORT` (generated stack projects already do). One running process per project, max 2 per user, auto-stopped after 30 minutes idle.
+- The preview is served through a proxy at `/preview/<projectId>/` on the API port, protected by a short-lived per-run token issued only to the project owner (kept in an HttpOnly cookie after first load). WebSocket apps are proxied too.
+- The app receives an allowlisted environment plus `PORT` and your project's own `.env` values — except backend secret names (`DATABASE_URL`, `jwt_secret`, `SUPABASE_*`, `DODO_*`, `CLIENT_SECRET`, `GEMINI_API_KEY`, …), which are stripped even from the project `.env` so CitruSaaS credentials can never leak into user code.
+- You must be logged in, and you can only run/stop/preview projects you own.
+
+Enabling/disabling (`backend/.env`): same rule as the terminal — enabled by default in local development, `ENABLE_RUN=false` always disables it, and in production it stays off unless `ENABLE_RUN=true`.
+
+> ⚠️ **Security:** Run executes project code on the host machine. It is intended for local development. Do **not** enable it on a public deployment until each project runs inside a sandbox (for example a Docker container per project with CPU/memory/time limits).
+
 ## 🤝 Contributing
 
 Contributions are welcome! Please read our [Code of Conduct](./code_of_conduct.md) first, and refer to our [Security Policy](./security.md) if you are reporting vulnerabilities.

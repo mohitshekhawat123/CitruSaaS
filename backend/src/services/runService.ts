@@ -141,6 +141,8 @@ function childEnvironment(workspaceDir: string, port: number, projectEnv: Record
     "PATH", "PATHEXT", "SystemRoot", "windir", "COMSPEC", "TEMP", "TMP",
     "LANG", "LC_ALL", "TERM", "USER", "USERNAME", "NUMBER_OF_PROCESSORS",
     "PROCESSOR_ARCHITECTURE",
+    // Proxy settings so npm install works behind a corporate/VM proxy.
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy",
   ];
   const env: Record<string, string> = {};
   for (const key of allowed) {
