@@ -6,9 +6,10 @@ import CodeEditor from './CodeEditor';
 import TerminalPanel from './TerminalPanel';
 import EnvPanel from './EnvPanel';
 import SourceControlPanel from './SourceControlPanel';
+import DeployPanel from './DeployPanel';
 import { useToast } from '../../contexts/ToastContext';
 import {
-    Blocks, CircleAlert, CircleX, ExternalLink, FileCode2, GitBranch, Globe, KeyRound,
+    Blocks, CircleAlert, CircleX, ExternalLink, FileCode2, GitBranch, Globe, KeyRound, Rocket,
     Lock, RefreshCw, Search, Send, Settings, Sparkles, TriangleAlert,
 } from 'lucide-react';
 
@@ -25,8 +26,8 @@ const IDELayout: React.FC = () => {
     const [terminalOpen, setTerminalOpen] = useState(true);
     const [explorerOpen, setExplorerOpen] = useState(true);
     const [rightOpen, setRightOpen] = useState(true);
-    const [rightTab, setRightTab] = useState<'preview' | 'ai' | 'env'>('preview');
-    const [rail, setRail] = useState<'files' | 'search' | 'git' | 'modules' | 'ai' | 'env' | 'settings'>('files');
+    const [rightTab, setRightTab] = useState<'preview' | 'ai' | 'env' | 'deploy'>('preview');
+    const [rail, setRail] = useState<'files' | 'search' | 'git' | 'modules' | 'ai' | 'env' | 'deploy' | 'settings'>('files');
     const [terminalHeight, setTerminalHeight] = useState(240);
     const [projectName, setProjectName] = useState("User's App");
     const [frameworkName, setFrameworkName] = useState<string | undefined>(undefined);
@@ -250,6 +251,7 @@ const IDELayout: React.FC = () => {
                     {railBtn('modules', 'Modules', <Blocks size={20} />)}
                     {railBtn('ai', 'AI assistant', <Sparkles size={20} />, () => { setRightOpen(true); setRightTab('ai'); })}
                     {railBtn('env', 'Environment variables', <KeyRound size={20} />, () => { setRightOpen(true); setRightTab('env'); })}
+                    {railBtn('deploy', 'Deploy', <Rocket size={20} />, () => { setRightOpen(true); setRightTab('deploy'); })}
                     <span className="mt-auto">{railBtn('settings', 'Settings', <Settings size={20} />)}</span>
                 </nav>
 
@@ -291,6 +293,11 @@ const IDELayout: React.FC = () => {
                                 <KeyRound size={14} className={rightTab === 'env' ? 'text-[#fb923c]' : ''} /> Env
                                 {rightTab === 'env' && <span className="absolute inset-x-0 -bottom-px h-[2px] bg-[#f97316]" />}
                             </button>
+                            <button onClick={() => setRightTab('deploy')} aria-pressed={rightTab === 'deploy'}
+                                className={`relative inline-flex items-center gap-1.5 py-2.5 font-medium ${rightTab === 'deploy' ? 'text-white' : 'text-slate-500 hover:text-slate-300'}`}>
+                                <Rocket size={14} className={rightTab === 'deploy' ? 'text-[#fb923c]' : ''} /> Deploy
+                                {rightTab === 'deploy' && <span className="absolute inset-x-0 -bottom-px h-[2px] bg-[#f97316]" />}
+                            </button>
                             <button onClick={() => setRightTab('ai')} aria-pressed={rightTab === 'ai'}
                                 className={`relative inline-flex items-center gap-1.5 py-2.5 font-medium ${rightTab === 'ai' ? 'text-white' : 'text-slate-500 hover:text-slate-300'}`}>
                                 <Sparkles size={14} className={rightTab === 'ai' ? 'text-[#fb923c]' : ''} /> AI
@@ -298,7 +305,9 @@ const IDELayout: React.FC = () => {
                             </button>
                         </div>
 
-                        {rightTab === 'env' ? (
+                        {rightTab === 'deploy' ? (
+                            <DeployPanel />
+                        ) : rightTab === 'env' ? (
                             <EnvPanel />
                         ) : rightTab === 'preview' ? (
                             <div className="flex min-h-0 flex-1 flex-col p-3">
