@@ -168,7 +168,7 @@ async function materializeForRun(projectId: string, workspaceDir: string) {
   // Clear previous files but keep node_modules + lockfile so unchanged
   // dependencies are not reinstalled on every run.
   for (const entry of await fs.readdir(workspaceDir).catch(() => [] as string[])) {
-    if (entry === "node_modules" || entry === "package-lock.json") continue;
+    if (entry === "node_modules" || entry === "package-lock.json" || entry === ".citru-install-hash") continue;
     await fs.rm(path.join(workspaceDir, entry), { recursive: true, force: true, maxRetries: 5 });
   }
   const files = await prisma.file.findMany({ where: { projectId } });
