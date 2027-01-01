@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
-import type { IncomingMessage, Server as HttpServer } from "node:http";
+import type { IncomingMessage } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import jwt from "jsonwebtoken";
@@ -411,7 +411,7 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
   });
 }
 
-export function attachTerminalServer(server: HttpServer): WebSocketServer | null {
+export function createTerminalServer(): WebSocketServer | null {
   if (!isTerminalEnabled()) {
     console.log(
       "[terminal] Integrated terminal disabled (set ENABLE_TERMINAL=true to enable outside local development).",
@@ -419,7 +419,7 @@ export function attachTerminalServer(server: HttpServer): WebSocketServer | null
     return null;
   }
 
-  // noServer: server.ts routes upgrade requests so the preview proxy can
+  // noServer: webSockets.ts routes upgrade requests so the preview proxy can
   // share the same HTTP server (ws would otherwise abort non-terminal
   // upgrade handshakes with a 400).
   const wss = new WebSocketServer({ noServer: true });
@@ -450,6 +450,7 @@ export function attachTerminalServer(server: HttpServer): WebSocketServer | null
     }
   }, 30_000);
   sweeper.unref();
+  wss.once("close", () => clearInterval(sweeper));
 
   console.log("[terminal] Integrated terminal enabled at /ws/terminal");
   return wss;

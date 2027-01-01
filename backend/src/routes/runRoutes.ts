@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { IncomingMessage } from "node:http";
-import type { Socket } from "node:net";
+import type { Duplex } from "node:stream";
 import { Router, type Request, type Response } from "express";
 import usermiddleware, { type AuthedRequest } from "../services/userMiddlerware.js";
 import { requireOwnedProject } from "../services/ownership.js";
@@ -106,7 +106,7 @@ export function previewProxyHandler(req: Request, res: Response): void {
 }
 
 /** WebSocket upgrade proxy for preview apps (e.g. generated WebSocket module). */
-export function handlePreviewUpgrade(req: IncomingMessage, socket: Socket, head: Buffer): boolean {
+export function handlePreviewUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): boolean {
   if (!req.url?.startsWith("/preview/")) return false;
   const parsed = parsePreviewUrl(req.url);
   if (!parsed) { socket.destroy(); return true; }
