@@ -1,11 +1,7 @@
-import { SignupForm } from "@/components/signup-form"
+import AuthModal from "../components/AuthModal/AuthModal";
+import { useNavigate } from "react-router-dom";
 
 export default function SignupPage() {
-  return (
-    <div className="flex min-h-svh items-center justify-center bg-background p-6">
-      <div className="w-full max-w-sm">
-        <SignupForm />
-      </div>
-    </div>
-  )
+    const navigate = useNavigate();
+    return <AuthModal isOpen page initialMode="signup" onClose={() => navigate('/')} />;
 }
