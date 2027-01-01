@@ -150,3 +150,37 @@ Contributions are welcome! Please read our [Code of Conduct](./code_of_conduct.m
 ## 📄 License
 
 This project is licensed under the MIT License - see the [LICENSE](./LICENSE) file for details.
+
+## Docker Sandbox + Deploy
+
+Set `DOCKER_SANDBOX=true` (Docker must be installed on the backend host)
+to run project code inside locked-down containers instead of on the host:
+non-root `node` user, read-only root filesystem with a `/tmp` tmpfs, only
+the project workspace mounted writable, CPU/memory/pids limits
+(`SANDBOX_CPUS`, `SANDBOX_MEMORY`, `SANDBOX_PIDS`), all capabilities
+dropped, no backend environment, and the app port published on
+`127.0.0.1` only so the preview/deploy proxies stay the only way in.
+
+- **Run + Terminal** use the sandbox when it is on. Network defaults to
+  `bridge` (apps usually need their database/APIs); set
+  `SANDBOX_NETWORK=none` or `TERMINAL_NETWORK=none` to cut egress.
+- **Production rule:** `ENABLE_RUN=true` / `ENABLE_TERMINAL=true` only
+  take effect in production when `DOCKER_SANDBOX=true`, and if Docker is
+  then unavailable execution fails instead of falling back to the host.
+  In development a missing Docker falls back to host execution with a
+  clear warning in the logs.
+- **Deploy** (IDE Deploy panel) builds the project's `Dockerfile` (or a
+  synthesized `node:20-alpine` one), runs it with the same limits and
+  Env Manager values injected, and serves it publicly at
+  `/apps/<slug>/` — unauthenticated by design, like any deployed site;
+  management stays JWT + ownership only. Deployments use
+  `restart: unless-stopped` and are reconciled by container label on
+  backend boot. Run the
+  `backend/supabase/migrations/20270102000000_project_deployments.sql`
+  migration once in the Supabase SQL Editor.
+
+Honest limit: a container is isolation, not a perfect sandbox. Kernel
+escapes exist and env values passed to a container are visible via
+`docker inspect` to anyone with daemon access. Public multi-tenant
+hosting still needs host hardening, egress controls, and ideally a
+microVM/gVisor-class runtime.
