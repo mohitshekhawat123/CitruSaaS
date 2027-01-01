@@ -98,8 +98,8 @@ const IDELayout: React.FC = () => {
         });
     };
 
-    const handleSave = async (content: string) => {
-        if (!activeFile) return;
+    const handleSave = async (content: string): Promise<boolean> => {
+        if (!activeFile) return false;
         const projectId = localStorage.getItem('currentProjectId');
         try {
             const response = await fetch(`${API_BASE_URL}/files/save`, {
@@ -113,12 +113,14 @@ const IDELayout: React.FC = () => {
                 setOpenFiles((prev) => prev.map((f) => (f.path === saved.path ? saved : f)));
                 setDirty(false);
                 showToast('File saved successfully!', 'success');
-            } else {
-                showToast('Failed to save file.', 'error');
+                return true;
             }
+            showToast('Failed to save file.', 'error');
+            return false;
         } catch (error) {
             console.error('Error saving file:', error);
             showToast('Failed to save file.', 'error');
+            return false;
         }
     };
 
