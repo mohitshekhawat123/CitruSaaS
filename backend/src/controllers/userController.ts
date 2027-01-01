@@ -25,7 +25,7 @@ export const userSignupPost = async (req: any, res: any) => {
       return res.status(400).json({ error: 'Username or email already exists.' });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 6);
+    const hashedPassword = await bcrypt.hash(password, 10);
     
     // Create use prisma - mapped to "users" table
     const user = await prisma.user.create({
@@ -85,33 +85,33 @@ export const userLoginPost = async (req: any, res: any) => {
   }
 };
 
-export const upgradePremium = async (req: any, res: any) => {
+// Premium is granted ONLY by the verified Dodo webhook
+// (routes/dodoRoutes.ts). There is deliberately no client-callable
+// upgrade endpoint.
+
+export const getMe = async (req: any, res: any) => {
   try {
-    const { userId } = req.body;
-    if (!userId) return res.status(400).json({ error: 'userId is required' });
-
-    const user = await prisma.user.update({
-      where: { id: userId },
-      data: { isPremium: true }
+    const user = await prisma.user.findUnique({ where: { id: req.user.userId } });
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    res.status(200).json({
+      authorized: true,
+      userId: user.id,
+      username: user.username,
+      user: { id: user.id, username: user.username, email: user.email, isPremium: user.isPremium },
     });
-
-    res.status(200).json({ message: 'User upgraded to premium', isPremium: user.isPremium });
   } catch (err: any) {
-    console.error('[Upgrade Premium Error]', err);
-    res.status(500).json({ error: 'Upgrade failed.' });
+    console.error('[Get Me Error]', err);
+    res.status(500).json({ error: 'Failed to load user.' });
   }
 };
 
 export const downgradePremium = async (req: any, res: any) => {
   try {
-    const { userId } = req.body;
-    if (!userId) return res.status(400).json({ error: 'userId is required' });
-
+    // A user can only cancel their own premium; body userId is ignored.
     const user = await prisma.user.update({
-      where: { id: userId },
+      where: { id: req.user.userId },
       data: { isPremium: false }
     });
-
     res.status(200).json({ message: 'User downgraded to free tier', isPremium: user.isPremium });
   } catch (err: any) {
     console.error('[Downgrade Premium Error]', err);

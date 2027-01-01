@@ -25,6 +25,9 @@ app.use(cors({
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['*']
 }));
+// Dodo webhook signature verification needs the exact raw body, so capture
+// it before the JSON parser runs.
+app.use("/api/dodo/webhook", express.raw({ type: "application/json" }));
 app.use(express.json());
 
 app.get("/", (req, res) => {
