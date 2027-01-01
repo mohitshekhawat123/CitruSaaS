@@ -20,10 +20,13 @@ const allowedOrigins = [
   process.env.FRONTEND_URL
 ].filter(Boolean) as string[];
 
+// Only the frontend (FRONTEND_URL) and local dev origins may call the API
+// from a browser. No wildcard origin, especially with credentials.
 app.use(cors({
-  origin: process.env.FRONTEND_URL ? allowedOrigins : '*',
+  origin: allowedOrigins,
+  credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['*']
+  allowedHeaders: ['Content-Type', 'Authorization']
 }));
 // Dodo webhook signature verification needs the exact raw body, so capture
 // it before the JSON parser runs.

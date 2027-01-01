@@ -97,7 +97,7 @@ const sessionsManifest: ModuleManifest = {
     `import authRouter from "./modules/auth.js";`,
   ],
   middleware: [
-    `app.use(session({ secret: process.env.SESSION_SECRET || "dev-secret", resave: false, saveUninitialized: false, cookie: { httpOnly: true, sameSite: "lax" } }));`,
+    `app.use(session({ secret: (() => { const s = process.env.SESSION_SECRET; if (s) return s; if (process.env.NODE_ENV === "production") throw new Error("SESSION_SECRET must be set in production"); console.warn("SESSION_SECRET not set: using a random dev secret, sessions reset on restart"); return crypto.randomUUID(); })(), resave: false, saveUninitialized: false, cookie: { httpOnly: true, sameSite: "lax" } }));`,
   ],
   routes: [`app.use("/api/auth", authRouter);`],
   readme: ["Session auth: `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/logout`. The session cookie is set automatically; users are kept in memory in this starter."],
@@ -448,7 +448,16 @@ import jwt from "jsonwebtoken";
 ${passwordHelpers()}
 const router = Router();
 const users = new Map${ts ? "<string, any>" : ""}();
-const secret = () => process.env.JWT_SECRET || "dev-secret-change-me";
+const devSecret = crypto.randomUUID();
+if (!process.env.JWT_SECRET && process.env.NODE_ENV !== "production") {
+  console.warn("JWT_SECRET not set: using a random dev secret, tokens reset on restart");
+}
+const secret = () => {
+  const s = process.env.JWT_SECRET;
+  if (s) return s;
+  if (process.env.NODE_ENV === "production") throw new Error("JWT_SECRET must be set in production");
+  return devSecret;
+};
 
 function publicUser(user${ts ? ": any" : ""}) {
   return { id: user.id, name: user.name, email: user.email };
@@ -501,7 +510,16 @@ import { Router } from "express";
 import jwt from "jsonwebtoken";
 
 const router = Router();
-const secret = () => process.env.JWT_SECRET || "dev-secret-change-me";
+const devSecret = crypto.randomUUID();
+if (!process.env.JWT_SECRET && process.env.NODE_ENV !== "production") {
+  console.warn("JWT_SECRET not set: using a random dev secret, tokens reset on restart");
+}
+const secret = () => {
+  const s = process.env.JWT_SECRET;
+  if (s) return s;
+  if (process.env.NODE_ENV === "production") throw new Error("JWT_SECRET must be set in production");
+  return devSecret;
+};
 
 router.get("/google", (_req, res) => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
