@@ -69,8 +69,6 @@ export const addStackModules = async (req: Request, res: Response) => {
     try {
         const { projectId, stack } = req.body;
         if (!projectId) return res.status(400).json({ error: "ProjectId is required" });
-        const ownedProject = await requireOwnedProject(req, res, projectId);
-        if (!ownedProject) return;
         const project = await requireOwnedProject(req, res, projectId);
         if (!project) return;
 
@@ -113,7 +111,6 @@ export const createFile = async (req: Request, res: Response) => {
         if (!filePath || !projectId) {
             return res.status(400).json({ error: "FilePath and ProjectId are required" });
         }
-        if (!(await requireOwnedProject(req, res, projectId))) return;
         if (!(await requireOwnedProject(req, res, projectId))) return;
 
         const existing = await prisma.file.findFirst({
@@ -206,6 +203,7 @@ export const saveFile = async (req: Request, res: Response) => {
         if (!filePath || !projectId) {
             return res.status(400).json({ error: "FilePath and ProjectId are required" });
         }
+        if (!(await requireOwnedProject(req, res, projectId))) return;
 
         await prisma.file.updateMany({
             where: {
@@ -419,6 +417,8 @@ export const initWorkspace = async (req: Request, res: Response) => {
     try {
         const { projectId, stack } = req.body;
         if (!projectId) return res.status(400).json({ error: "ProjectId is required" });
+        const ownedProject = await requireOwnedProject(req, res, projectId);
+        if (!ownedProject) return;
 
         // Stack projects: validate the selection and generate a linked,
         // ready-to-run project instead of dropping standalone template files.
