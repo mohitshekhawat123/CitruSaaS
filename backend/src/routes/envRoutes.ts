@@ -3,7 +3,8 @@ import { prisma } from "../config/prisma.js";
 import usermiddleware from "../services/userMiddlerware.js";
 import { requireOwnedProject } from "../services/ownership.js";
 import {
-  EnvManagerUnavailable, deleteEnvVar, listEnvVars, setEnvVar, validateEnvKey,
+  deleteEnvVar, isBackendSecretValue, listEnvVars, setEnvVars, validateEnvKey,
+  EnvManagerUnavailable,
 } from "../services/envService.js";
 import { validateStackSelection } from "../config/stack.js";
 import { requiredEnvVars } from "../services/stackGenerator.js";
@@ -77,6 +78,7 @@ router.put("/projects/:id/env", async (req: Request, res: Response) => {
       ? Object.entries(req.body.vars)
       : [[req.body?.key, req.body?.value]];
     if (!entries.length) return res.status(400).json({ error: "No env vars provided" });
+    const validated = new Map<string, string>();
     for (const [rawKey, rawValue] of entries) {
       const check = validateEnvKey(rawKey);
       if (!check.ok) return res.status(400).json({ error: check.error });
@@ -86,14 +88,16 @@ router.put("/projects/:id/env", async (req: Request, res: Response) => {
       if (rawValue.length > 8192) {
         return res.status(400).json({ error: `Value for ${check.key} is too long (max 8192 chars)` });
       }
-      await setEnvVar(project.id, check.key, rawValue);
+      if (isBackendSecretValue(rawValue)) {
+        return res.status(400).json({ error: "A backend secret cannot be stored as a project env var." });
+      }
+      validated.set(check.key, rawValue);
     }
+    await setEnvVars(project.id, validated);
     const vars = await listEnvVars(project.id);
     res.json({ vars });
   } catch (err: any) {
-    if (err instanceof EnvManagerUnavailable) return handleError(res, err);
-    // e.g. value equals a backend secret
-    return res.status(400).json({ error: err?.message || "Could not save env var" });
+    handleError(res, err);
   }
 });
 

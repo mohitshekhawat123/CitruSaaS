@@ -152,16 +152,16 @@ export async function listEnvVars(projectId: string): Promise<EnvVarSummary[]> {
   });
 }
 
-export async function setEnvVar(projectId: string, key: string, value: string): Promise<void> {
-  if (isBackendSecretValue(value)) {
-    throw new Error("That value matches a CitruSaaS backend secret and cannot be stored as a project env var.");
-  }
-  const encryptedValue = encryptEnvValue(value);
-  await prisma.projectEnvVar.upsert({
-    where: { projectId_key: { projectId, key } },
-    create: { projectId, key, encryptedValue },
-    update: { encryptedValue },
+export async function setEnvVars(projectId: string, vars: ReadonlyMap<string, string>): Promise<void> {
+  const writes = Array.from(vars, ([key, value]) => {
+    const encryptedValue = encryptEnvValue(value);
+    return prisma.projectEnvVar.upsert({
+      where: { projectId_key: { projectId, key } },
+      create: { projectId, key, encryptedValue },
+      update: { encryptedValue },
+    });
   });
+  await prisma.$transaction(writes);
 }
 
 export async function deleteEnvVar(projectId: string, key: string): Promise<boolean> {
