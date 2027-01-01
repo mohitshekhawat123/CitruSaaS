@@ -257,7 +257,7 @@ async function syncWorkspaceToDb(projectId: string, dir: string): Promise<{ upse
   await walk(dir, "");
 
   const existing = await prisma.file.findMany({ where: { projectId, type: "FILE" } });
-  const byPath = new Map(existing.map((f: any) => [f.path, f]));
+  const byPath = new Map<string, any>(existing.map((f: any) => [f.path, f]));
   const seen = new Set<string>();
   let upserted = 0;
   let totalBytes = 0;
@@ -400,8 +400,22 @@ export async function gitStatus(projectId: string) {
     const changed: ChangedFile[] = lines
       .filter((l) => !l.startsWith("## "))
       .map((l) => ({ status: l.slice(0, 2).trim() || "M", path: l.slice(3).replace(/^"|"$/g, "") }));
-    const ahead = Number(header.match(/ahead (\d+)/)?.[1] ?? 0);
+    let ahead = Number(header.match(/ahead (\d+)/)?.[1] ?? 0);
     const behind = Number(header.match(/behind (\d+)/)?.[1] ?? 0);
+    if (!header.includes("...") || header.includes("[gone]")) {
+      // No upstream tracking yet (before first push): every local commit
+      // is "to push" relative to the remote branch, if it exists at all.
+      const branch = await currentBranch(dir);
+      if (branch && (await hasCommits(dir))) {
+        const remoteRef = `refs/remotes/origin/${branch}`;
+        const remoteExists = await runGit(["rev-parse", "--verify", "--quiet", remoteRef], { cwd: dir })
+          .then(() => true).catch(() => false);
+        const range = remoteExists ? `${remoteRef}..HEAD` : "HEAD";
+        const { stdout: count } = await runGit(["rev-list", "--count", range], { cwd: dir })
+          .catch(() => ({ stdout: "0" }));
+        ahead = Number(count.trim()) || 0;
+      }
+    }
     return {
       ...(await gitConnectionSummary(projectId)),
       branch: await currentBranch(dir),
