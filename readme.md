@@ -131,6 +131,18 @@ How it behaves:
 
 On top of language (JavaScript/TypeScript), one auth method and one database, projects can add any of these extras — each generates linked files, dependencies, env vars and routes: Zod validation, WebSocket, Stripe, **Redis cache** (`/api/cache`), **Razorpay** (orders/verify/webhook), **Resend email** (`/api/email/send`), **Cloudinary uploads** (`/api/upload`), **Swagger/OpenAPI docs** (`/api/docs`) and **Docker** (`Dockerfile` + `docker-compose.yml`). Modules that need credentials return a clear 503 until their env vars are set in the Env Manager.
 
+## 🌿 Git integration
+
+The **Source Control** panel in the IDE (branch icon) connects a project to a GitHub repository: changed files, commit, push, pull, branch create/switch and recent commits, without leaving the editor. You can connect an existing repository or create a new one on GitHub from the panel.
+
+How it behaves:
+
+- Connect with a **GitHub Personal Access Token** (GitHub → Settings → Developer settings → Personal access tokens). A fine-grained token needs **Contents: read & write** on the repository, plus **Administration: read & write** if you want CitruSaaS to create the repository for you. The token is **AES-256-GCM encrypted at rest** (same `ENV_ENCRYPTION_KEY` as the Env Manager), shown only masked, and never logged or embedded in the remote URL.
+- **DB files are the source of truth**: status/commit write the editor files into `backend/git-workspaces/<projectId>/` first; pull/branch-switch sync the result back into the editor. `.env` files and `node_modules` are never committed (`.gitignore` is enforced), so Env Manager values cannot leak into Git.
+- **Pull is fast-forward only** — if your branch and GitHub have diverged you get a clear error instead of conflict markers. Push is likewise rejected with a "pull first" message when the remote is ahead.
+- Connecting an empty project to a non-empty repository imports its files; otherwise your editor files win and show up as changes.
+- Requires the `git` CLI on the backend host. One-time setup: run `backend/supabase/migrations/20270101230000_project_git_connections.sql` in the Supabase SQL Editor.
+
 ## 🤝 Contributing
 
 Contributions are welcome! Please read our [Code of Conduct](./code_of_conduct.md) first, and refer to our [Security Policy](./security.md) if you are reporting vulnerabilities.
