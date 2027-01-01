@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { createFile, createFolder, deleteItem, saveFile, getFile, listFiles, createTemplateFile, initWorkspace, loadProject, downloadProjectZip } from "../controllers/fileController.js";
+import { createFile, createFolder, deleteItem, saveFile, getFile, listFiles, createTemplateFile, initWorkspace, loadProject, downloadProjectZip, getStack, addStackModules } from "../controllers/fileController.js";
 
 const router = Router();
 
@@ -13,5 +13,7 @@ router.get("/files/list", listFiles);
 router.post("/files/template", createTemplateFile);
 router.post("/files/init", initWorkspace);
 router.get("/files/download", downloadProjectZip);
+router.get("/files/stack", getStack);
+router.post("/files/modules", addStackModules);
 
 export default router;
