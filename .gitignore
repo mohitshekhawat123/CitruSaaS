@@ -39,3 +39,4 @@ Thumbs.db
 
 # Integrated terminal workspaces (materialized project files)
 backend/workspaces/
+backend/git-workspaces/
