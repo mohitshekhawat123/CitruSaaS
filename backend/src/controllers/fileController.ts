@@ -87,13 +87,13 @@ export const addStackModules = async (req: Request, res: Response) => {
         // Remove stale generated files (e.g. old module files) but keep user files.
         const existing = await prisma.file.findMany({ where: { projectId } });
         const stale = existing.filter(
-            (f) =>
+            (f: any) =>
                 (f.path.startsWith("src/modules/") || f.path === "src/app.js" || f.path === "src/app.ts" ||
                  f.path === "src/server.js" || f.path === "src/server.ts") &&
                 !keepPaths.has(f.path)
         );
         if (stale.length) {
-            await prisma.file.deleteMany({ where: { id: { in: stale.map((f) => f.id) } } });
+            await prisma.file.deleteMany({ where: { id: { in: stale.map((f: any) => f.id) } } });
         }
         await writeGeneratedFiles(projectId, files);
         res.json({ message: "Modules added and project regenerated", selection, files: files.map((f) => f.path) });
