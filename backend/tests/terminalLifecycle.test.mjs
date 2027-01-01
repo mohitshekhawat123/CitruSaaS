@@ -7,7 +7,7 @@ import test from "node:test";
 import jwt from "jsonwebtoken";
 import { WebSocket } from "ws";
 import { prisma } from "../src/config/prisma.js";
-import { attachTerminalServer } from "../src/services/terminalService.js";
+import { attachWebSockets } from "../src/webSockets.js";
 
 test("leave during startup, reopen, and wait for close sync before reopening again", { timeout: 15000 }, async (t) => {
   const projectId = randomUUID();
@@ -41,7 +41,7 @@ test("leave during startup, reopen, and wait for close sync before reopening aga
     return [];
   };
   const server = createServer();
-  attachTerminalServer(server);
+  attachWebSockets(server);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const { port } = server.address();
@@ -50,7 +50,7 @@ test("leave during startup, reopen, and wait for close sync before reopening aga
     resume.resolve();
     saved.resolve();
     for (const socket of sockets) socket.terminate();
-    server.close();
+    await new Promise(resolve => server.close(resolve));
     await rm(new URL("../workspaces/" + projectId, import.meta.url), { recursive: true, force: true, maxRetries: 5 });
   });
   const open = () => {
