@@ -108,12 +108,28 @@ How it behaves:
 - Project files are materialized to `backend/run-workspaces/<projectId>/` (separate from the terminal workspace). `npm install` uses a shared cache (`backend/.npm-cache/`) and is skipped when `package.json` is unchanged. `node_modules` is never synced back to the database or included in the ZIP download.
 - The `dev` script runs if present, otherwise `start`. The app must listen on `process.env.PORT` (generated stack projects already do). One running process per project, max 2 per user, auto-stopped after 30 minutes idle.
 - The preview is served through a proxy at `/preview/<projectId>/` on the API port, protected by a short-lived per-run token issued only to the project owner (kept in an HttpOnly cookie after first load). WebSocket apps are proxied too.
-- The app receives an allowlisted environment plus `PORT` and your project's own `.env` values — except backend secret names (`DATABASE_URL`, `jwt_secret`, `SUPABASE_*`, `DODO_*`, `CLIENT_SECRET`, `GEMINI_API_KEY`, …), which are stripped even from the project `.env` so CitruSaaS credentials can never leak into user code.
+- The app receives an allowlisted environment plus `PORT`, your project's own `.env` file values, and your **Env Manager** values. Backend secret names (`DATABASE_URL`, `jwt_secret`, `SUPABASE_*`, `DODO_*`, `CLIENT_SECRET`, `GEMINI_API_KEY`, …) are stripped from the project `.env` *file* so CitruSaaS credentials can never leak into user code — set your app's own `DATABASE_URL`/`MONGODB_URI`/API keys in the Env Manager instead (see below).
 - You must be logged in, and you can only run/stop/preview projects you own.
 
 Enabling/disabling (`backend/.env`): same rule as the terminal — enabled by default in local development, `ENABLE_RUN=false` always disables it, and in production it stays off unless `ENABLE_RUN=true`.
 
 > ⚠️ **Security:** Run executes project code on the host machine. It is intended for local development. Do **not** enable it on a public deployment until each project runs inside a sandbox (for example a Docker container per project with CPU/memory/time limits).
+
+## 🔐 Env Manager
+
+The **Env** panel in the IDE (key icon) stores per-project environment variables — your generated app's own `DATABASE_URL`, `MONGODB_URI`, Stripe/Razorpay keys and so on. The panel lists the variables your stack needs and which are still missing; pressing Run with missing required variables warns you first (you can still run).
+
+How it behaves:
+
+- Values are **AES-256-GCM encrypted at rest** in the `project_env_vars` table. Set `ENV_ENCRYPTION_KEY` in `backend/.env` (generate with `openssl rand -hex 32`); it is required in production, and in development a dev-only fallback key is used with a warning. Losing or changing the key makes stored values unreadable.
+- After saving, a value is **never returned to the browser** — the API only shows the key name and a masked preview (last 4 characters). To change a value, type a new one.
+- Values are injected **only into the Run child process**. They are not injected into the terminal shell, never written into project files, and never included in the ZIP download.
+- A value that exactly matches one of CitruSaaS's own backend secrets is refused, and CitruSaaS-reserved names (`SUPABASE_*`, `DODO_*`, `jwt_secret`, …) cannot be set per-project.
+- One-time setup: run `backend/supabase/migrations/20270101180000_project_env_vars.sql` in the Supabase SQL Editor, then set `ENV_ENCRYPTION_KEY` in `backend/.env`.
+
+## 🧩 Stack extras
+
+On top of language (JavaScript/TypeScript), one auth method and one database, projects can add any of these extras — each generates linked files, dependencies, env vars and routes: Zod validation, WebSocket, Stripe, **Redis cache** (`/api/cache`), **Razorpay** (orders/verify/webhook), **Resend email** (`/api/email/send`), **Cloudinary uploads** (`/api/upload`), **Swagger/OpenAPI docs** (`/api/docs`) and **Docker** (`Dockerfile` + `docker-compose.yml`). Modules that need credentials return a clear 503 until their env vars are set in the Env Manager.
 
 ## 🤝 Contributing
 
