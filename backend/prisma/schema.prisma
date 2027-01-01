@@ -34,6 +34,7 @@ model Project {
   userId      String?   @db.Uuid
   user        User?     @relation(fields: [userId], references: [id])
   files       File[]
+  envVars     ProjectEnvVar[]
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@map("projects")
@@ -64,4 +65,20 @@ model Template {
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@map("templates")
+}
+
+// Per-project env vars for the Env Manager. Values are AES-256-GCM
+// encrypted by backend/src/services/envService.ts before storage;
+// plaintext never reaches the database or the frontend after save.
+model ProjectEnvVar {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId      String   @db.Uuid
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  key            String
+  encryptedValue String
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@unique([projectId, key])
+  @@map("project_env_vars")
 }

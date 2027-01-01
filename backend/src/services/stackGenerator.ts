@@ -195,6 +195,17 @@ const MANIFESTS: Record<string, ModuleManifest> = {
   stripe: stripeManifest,
 };
 
+/** Env vars a selection needs (for the Env Manager's required list). */
+export function requiredEnvVars(s: StackSelection): { name: string; comment: string }[] {
+  const seen = new Map<string, string>();
+  for (const manifest of selectedManifests(s)) {
+    for (const env of manifest.env) {
+      if (!seen.has(env.name)) seen.set(env.name, env.comment);
+    }
+  }
+  return [...seen.entries()].map(([name, comment]) => ({ name, comment }));
+}
+
 export function selectedManifests(s: StackSelection): ModuleManifest[] {
   const ids = [
     ...(s.auth !== "none" ? [s.auth] : []),

@@ -12,6 +12,7 @@ import userRoutes from "./routes/userRoutes.js";
 import projectRoutes from "./routes/projectRoutes.js";
 import dodoRoutes from "./routes/dodoRoutes.js";
 import runRoutes, { previewProxyHandler } from "./routes/runRoutes.js";
+import envRoutes from "./routes/envRoutes.js";
 
 const app: Application = express();
 
@@ -62,6 +63,7 @@ app.use("/api", fileRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api", projectRoutes);
 app.use("/api", runRoutes);
+app.use("/api", envRoutes);
 app.use("/api/dodo", dodoRoutes);
 app.use("/auth", oauthRoutes);
 

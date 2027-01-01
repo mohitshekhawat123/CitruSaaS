@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { prisma } from "../config/prisma.js";
 import { resolveInsideWorkspace, sanitizeRelativePath } from "./terminalService.js";
+import { getEnvForRun } from "./envService.js";
 
 /**
  * Run + Preview (Phase: run-preview).
@@ -20,12 +21,15 @@ import { resolveInsideWorkspace, sanitizeRelativePath } from "./terminalService.
  *   issued only to the owner by the run/status endpoints, passed once as
  *   ?preview_token=..., then kept in an HttpOnly cookie scoped to
  *   /preview/<projectId> so sub-resources work.
- * - Child environment is an allowlist plus PORT and the project's own .env
- *   values, EXCEPT backend secret names (DATABASE_URL, jwt_secret,
- *   SUPABASE_*, DODO_*, CLIENT_SECRET, GEMINI_API_KEY, ...) which are
- *   stripped even if present in the project .env, so a project can never
- *   read CitruSaaS's own credentials. (A generated app that needs its own
- *   database must therefore use a differently-named variable for now.)
+ * - Child environment is an allowlist plus PORT, the project's own .env
+ *   file values, and Env Manager values. Backend secret names
+ *   (DATABASE_URL, jwt_secret, SUPABASE_*, DODO_*, CLIENT_SECRET,
+ *   GEMINI_API_KEY, ...) are stripped from the .env *file*, so a project
+ *   can never read CitruSaaS's own credentials from a file. The Env
+ *   Manager is the sanctioned path for the app's own DATABASE_URL /
+ *   MONGODB_URI / API keys: values are encrypted at rest, injected only
+ *   here, and refused/skipped if they equal a backend secret value.
+ *   Env Manager values are NOT injected into the terminal shell.
  * - Run workspaces live in backend/run-workspaces/<projectId>/, separate
  *   from terminal workspaces, so Run and Terminal never clobber each other.
  *   node_modules is kept between runs (install skipped when package.json
@@ -112,7 +116,7 @@ const BACKEND_SECRET_NAMES = new Set([
   "DATABASE_URL", "jwt_secret", "JWT_SECRET_BACKEND", "CLIENT_ID", "CLIENT_SECRET",
   "GEMINI_API_KEY", "DODO_PAYMENTS_API_KEY", "DODO_PAYMENTS_WEBHOOK_KEY",
   "DODO_WEBHOOK_SECRET", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY",
-  "SUPABASE_URL", "REDIRECT_URI", "FRONTEND_URL",
+  "SUPABASE_URL", "REDIRECT_URI", "FRONTEND_URL", "ENV_ENCRYPTION_KEY",
 ]);
 
 function isBackendSecretName(name: string): boolean {
@@ -136,7 +140,11 @@ function parseDotEnv(content: string): Record<string, string> {
   return out;
 }
 
-function childEnvironment(workspaceDir: string, port: number, projectEnv: Record<string, string>) {
+function childEnvironment(
+  workspaceDir: string, port: number,
+  projectEnv: Record<string, string>,
+  managerEnv: Record<string, string> = {},
+) {
   const allowed = [
     "PATH", "PATHEXT", "SystemRoot", "windir", "COMSPEC", "TEMP", "TMP",
     "LANG", "LC_ALL", "TERM", "USER", "USERNAME", "NUMBER_OF_PROCESSORS",
@@ -151,7 +159,13 @@ function childEnvironment(workspaceDir: string, port: number, projectEnv: Record
     if (value) env[key] = value;
   }
   for (const [key, value] of Object.entries(projectEnv)) {
-    if (isBackendSecretName(key)) continue; // never leak backend credentials
+    if (isBackendSecretName(key)) continue; // never leak backend credentials via files
+    env[key] = value;
+  }
+  // Env Manager values win over the .env file and may use names like
+  // DATABASE_URL: they are the user's own app credentials, encrypted at
+  // rest and already checked against backend secret values in envService.
+  for (const [key, value] of Object.entries(managerEnv)) {
     env[key] = value;
   }
   env.PORT = String(port);
@@ -264,7 +278,20 @@ async function pipeline(record: RunRecord): Promise<void> {
 
     const port = await freePort();
     record.port = port;
-    const env = childEnvironment(workspaceDir, port, projectEnv);
+    let managerEnv: Record<string, string> = {};
+    try {
+      const fromManager = await getEnvForRun(record.projectId);
+      managerEnv = fromManager.env;
+      if (Object.keys(managerEnv).length) {
+        log(record, `[citru] Injecting Env Manager vars: ${Object.keys(managerEnv).sort().join(", ")}`);
+      }
+      if (fromManager.skipped.length) {
+        log(record, `[citru] Skipped Env Manager vars (unreadable or backend-secret value): ${fromManager.skipped.join(", ")}`);
+      }
+    } catch (err) {
+      log(record, `[citru] Env Manager unavailable: ${err instanceof Error ? err.message : "unknown error"}`);
+    }
+    const env = childEnvironment(workspaceDir, port, projectEnv, managerEnv);
 
     // Skip install when package.json is unchanged and node_modules exists.
     const pkgHash = createHash("sha256").update(pkgRaw).digest("hex");

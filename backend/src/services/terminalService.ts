@@ -24,6 +24,8 @@ import { prisma } from "../config/prisma.js";
  * - The shell environment is an allowlist: backend secrets (DATABASE_URL,
  *   SUPABASE_SECRET_KEY, jwt_secret, CLIENT_SECRET, GEMINI_API_KEY, ...)
  *   are never passed to the shell, and HOME points at the workspace.
+ *   Env Manager values are deliberately NOT injected here either — they
+ *   are injected only into the Run child process (see envService.ts).
  * - NOTE: this is still a real shell on the host. It is meant for local
  *   development. Before exposing it publicly, run each session inside a
  *   sandbox (e.g. a Docker container per session with CPU/memory/time
