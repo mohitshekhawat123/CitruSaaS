@@ -1,85 +1,39 @@
 import { API_BASE_URL } from '../../services/api';
-import React, { useState, useEffect } from 'react';
-import './TopBar.css';
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { frameworks, Framework } from '../../types/config';
 import AddModulesModal from '../AddModulesModal/AddModulesModal';
 import { useToast } from '../../contexts/ToastContext';
-import { Terminal as TerminalIcon } from 'lucide-react';
-
-const IconLogo = () => (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-        <polyline points="2 17 12 22 22 17"></polyline>
-        <polyline points="2 12 12 17 22 12"></polyline>
-    </svg>
-);
-
-const IconEye = () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-);
-
-const IconCode = () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
-);
-
-const IconX = () => (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-);
-
-const IconPlus = () => (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-);
-
-const IconLock = () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-);
-
-const IconRefresh = () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-);
-
-const IconBug = () => (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="6" width="18" height="12" rx="2" ry="2"></rect><line x1="23" y1="6" x2="23" y2="18"></line><line x1="6" y1="18" x2="6" y2="21"></line><line x1="14" y1="18" x2="14" y2="21"></line></svg>
-); // Using similar icon for settings/debug as placeholder
+import { CitrusMark } from '../Brand/Brand';
+import {
+    ArrowLeft, Blocks, ChevronDown, CloudCheck, Download, PanelBottom, PanelLeft,
+    PanelRight, Pencil, Play, Share2,
+} from 'lucide-react';
 
 interface TopBarProps {
+    projectName: string;
+    frameworkName?: string;
+    activeFileName?: string;
+    dirty?: boolean;
     terminalOpen?: boolean;
+    explorerOpen?: boolean;
+    rightPanelOpen?: boolean;
     onToggleTerminal?: () => void;
+    onToggleExplorer?: () => void;
+    onToggleRightPanel?: () => void;
+    onRun?: () => void;
 }
 
-const TopBar: React.FC<TopBarProps> = ({ terminalOpen = false, onToggleTerminal }) => {
-    const [projectName, setProjectName] = useState("User's App");
-    const [currentFramework, setCurrentFramework] = useState<Framework | null>(null);
+const TopBar: React.FC<TopBarProps> = ({
+    projectName, frameworkName, activeFileName, dirty,
+    terminalOpen, explorerOpen, rightPanelOpen,
+    onToggleTerminal, onToggleExplorer, onToggleRightPanel, onRun,
+}) => {
     const [isAddModulesModalOpen, setIsAddModulesModalOpen] = useState(false);
     const { showToast } = useToast();
-
-    useEffect(() => {
-        const fetchProjectInfo = async () => {
-            const currentProjectId = localStorage.getItem('currentProjectId');
-            if (currentProjectId) {
-                try {
-                    const res = await fetch(`${API_BASE_URL}/projects/${currentProjectId}`);
-                    if (res.ok) {
-                        const data = await res.json();
-                        if (data.name) setProjectName(data.name);
-                        if (data.framework) {
-                            const fw = frameworks.find(f => f.name === data.framework) || null;
-                            setCurrentFramework(fw);
-                        }
-                    }
-                } catch (err) {
-                    console.error("Failed to fetch project info", err);
-                }
-            }
-        };
-
-        fetchProjectInfo();
-
-        const handleProjectChange = () => fetchProjectInfo();
-        window.addEventListener('projectChange', handleProjectChange);
-
-        return () => window.removeEventListener('projectChange', handleProjectChange);
-    }, []);
+    const navigate = useNavigate();
+    const currentFramework: Framework | null = frameworks.find((f) => f.name === frameworkName) || null;
+    const username = localStorage.getItem('username') || 'You';
 
     const handleDownloadZip = () => {
         const currentProjectId = localStorage.getItem('currentProjectId');
@@ -90,65 +44,75 @@ const TopBar: React.FC<TopBarProps> = ({ terminalOpen = false, onToggleTerminal 
         }
     };
 
+    const handleShare = async () => {
+        try {
+            await navigator.clipboard.writeText(window.location.href);
+            showToast('Workspace link copied to clipboard.', 'success');
+        } catch {
+            showToast('Could not copy the link.', 'error');
+        }
+    };
+
+    const panelBtn = (active: boolean | undefined, onClick: (() => void) | undefined, label: string, icon: React.ReactNode) => (
+        <button onClick={onClick} title={label} aria-label={label} aria-pressed={!!active}
+            className={`rounded-md p-2 transition ${active ? 'bg-white/10 text-white' : 'text-slate-500 hover:bg-white/5 hover:text-slate-200'}`}>
+            {icon}
+        </button>
+    );
+
     return (
-        <div className="ide-top-bar">
-            {/* Left: Breadcrumbs */}
-            <div className="top-bar-left" onClick={() => window.location.href = '/'}>
-                <IconLogo />
-                <div className="app-breadcrumb">
-                    <span>/</span>
-                    <span className="app-name" >{projectName}</span>
-                    <IconLock />
-                </div>
-            </div>
+        <div className="flex h-14 shrink-0 items-center gap-2 border-b border-[#1f2937] bg-[#0d1219] px-3">
+            <CitrusMark size={28} />
+            <span className="h-7 w-px bg-[#1f2937]" />
+            <button onClick={() => navigate('/dashboard')} title="Back to dashboard" aria-label="Back to dashboard"
+                className="rounded-md p-2 text-slate-400 transition hover:bg-white/5 hover:text-white">
+                <ArrowLeft size={18} />
+            </button>
+            <span className="flex min-w-0 items-center gap-2 text-[14.5px] font-semibold text-white">
+                <span className="max-w-[180px] truncate">{projectName}</span>
+                <Pencil size={13} className="shrink-0 text-slate-500" />
+            </span>
+            <span className="ml-2 hidden items-center gap-1.5 text-[12.5px] text-slate-500 md:inline-flex">
+                <CloudCheck size={15} className={dirty ? 'text-amber-400' : 'text-lime-500'} />
+                {activeFileName ? (dirty ? `${activeFileName} unsaved` : `${activeFileName} saved`) : 'Workspace ready'}
+            </span>
 
-            {/* Center: Tabs */}
-            <div className="top-bar-center">
-                <div className="tabs-row">
-                    {/* <button className="tab-btn">
-                        <IconEye />
-                        Preview
-                        <span className="tab-close"><IconX /></span>
-                    </button> */}
-                    <button
-                        className={`tab-btn ${terminalOpen ? 'active' : ''}`}
-                        onClick={onToggleTerminal}
-                        title="Toggle terminal"
-                        aria-pressed={terminalOpen}
-                    >
-                        <TerminalIcon size={14} />
-                        Terminal
-                    </button>
-                    <button className="tab-btn active">
-                        <IconCode />
-                        Code Editor
-                        <span className="tab-close"><IconX /></span>
-                    </button>
-                    <button className="new-tab-btn" title="New Tab" aria-label="New Tab">
-                        <IconPlus />
-                    </button>
-                </div>
-            </div>
-
-            {/* Right: Controls */}
-            <div className="top-bar-right">
-                <div className="path-input-group">
-                    <input type="text" className="path-input" defaultValue="/" placeholder="Path" aria-label="Path input" />
-                    <button className="refresh-btn" title="Refresh" aria-label="Refresh">
-                        <IconRefresh />
-                    </button>
-                </div>
-                <button className="icon-btn" title="Settings" aria-label="Settings">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+            <div className="mx-auto flex items-center overflow-hidden rounded-lg border border-lime-900 bg-[#16240f]">
+                <button onClick={onRun} className="inline-flex items-center gap-1.5 px-4 py-1.5 text-[13.5px] font-semibold text-lime-400 transition hover:bg-lime-400/10" title="Open terminal to run your project">
+                    <Play size={14} fill="currentColor" /> Run
                 </button>
-                <button className="publish-btn" title="Add Modules" aria-label="Add Modules" onClick={() => setIsAddModulesModalOpen(true)}>Add Modules</button>
-                <button className="publish-btn" title="zip" aria-label="zip" onClick={handleDownloadZip}>Download ZIP</button>
+                <span className="h-5 w-px bg-lime-900" />
+                <button className="px-2 py-1.5 text-lime-500 transition hover:bg-lime-400/10" aria-label="Run configuration" title="Run configuration">
+                    <ChevronDown size={14} />
+                </button>
             </div>
-            
-            <AddModulesModal 
-                isOpen={isAddModulesModalOpen} 
-                onClose={() => setIsAddModulesModalOpen(false)} 
-                framework={currentFramework} 
+
+            <div className="hidden items-center gap-0.5 rounded-lg border border-[#1f2937] px-1 py-0.5 xl:flex">
+                {panelBtn(explorerOpen, onToggleExplorer, 'Toggle explorer', <PanelLeft size={16} />)}
+                {panelBtn(terminalOpen, onToggleTerminal, 'Toggle terminal', <PanelBottom size={16} />)}
+                {panelBtn(rightPanelOpen, onToggleRightPanel, 'Toggle preview panel', <PanelRight size={16} />)}
+            </div>
+            <button onClick={() => setIsAddModulesModalOpen(true)} title="Add modules"
+                className="btn-secondary !px-3 !py-2 text-[13px] max-md:hidden">
+                <Blocks size={15} /> Modules
+            </button>
+            <button onClick={handleDownloadZip} title="Download project as ZIP"
+                className="btn-secondary !px-3 !py-2 text-[13px] max-lg:hidden">
+                <Download size={15} /> ZIP
+            </button>
+            <button onClick={handleShare} className="btn-primary !px-4 !py-2 text-[13.5px]">
+                <Share2 size={15} /> Share
+            </button>
+            <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#3a2410] text-[12px] font-bold text-[#fdba74]" title={username}>
+                {username.slice(0, 1).toUpperCase()}
+                <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#0d1219] bg-lime-400" />
+            </span>
+
+            <AddModulesModal
+                isOpen={isAddModulesModalOpen}
+                onClose={() => setIsAddModulesModalOpen(false)}
+                framework={currentFramework}
+                projectName={projectName}
             />
         </div>
     );

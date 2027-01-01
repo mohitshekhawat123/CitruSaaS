@@ -1,207 +1,119 @@
 import React, { useState, useEffect } from 'react';
-import './Sidebar.css';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../../services/api';
-
-const IconHome = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-    <polyline points="9 22 9 12 15 12 15 22"></polyline>
-  </svg>
-);
-
-const IconSearch = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="11" cy="11" r="8"></circle>
-    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-  </svg>
-);
-
-const IconGrid = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="3" y="3" width="7" height="7"></rect>
-    <rect x="14" y="3" width="7" height="7"></rect>
-    <rect x="14" y="14" width="7" height="7"></rect>
-    <rect x="3" y="14" width="7" height="7"></rect>
-  </svg>
-);
-
-const IconUsers = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-    <circle cx="9" cy="7" r="4"></circle>
-    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-  </svg>
-);
-
-const IconStar = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-  </svg>
-);
-
-const IconGlobe = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10"></circle>
-    <line x1="2" y1="12" x2="22" y2="12"></line>
-    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-  </svg>
-);
-
-const IconBook = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-  </svg>
-);
-
-const IconBox = () => (
-  <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-    <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-    <line x1="12" y1="22.08" x2="12" y2="12"></line>
-  </svg>
-);
-
-const IconLogo = () => (
-  <img src="/logo.png" alt="CitruSaaS Logo" style={{ height: '32px', objectFit: 'contain',filter: 'invert(1)' }} />
-);
+import { Brand } from '../Brand/Brand';
+import { ArrowUpRight, Folder, Layers, LayoutGrid, LogOut, Settings, Zap } from 'lucide-react';
 
 const Sidebar: React.FC = () => {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [projects, setProjects] = useState<any[]>([]);
+    const location = useLocation();
+    const navigate = useNavigate();
+    const [projects, setProjects] = useState<any[]>([]);
+    const username = localStorage.getItem('username') || 'Your workspace';
+    const isPremium = localStorage.getItem('isPremium') === 'true';
 
-  useEffect(() => {
-    const fetchSidebarProjects = async () => {
-      const userId = localStorage.getItem('userId');
-      if (!userId) return;
-      try {
-        const response = await fetch(`${API_BASE_URL}/projects?userId=${userId}`);
-        if (response.ok) {
-          const data = await response.json();
-          setProjects(data.slice(0, 3));
+    useEffect(() => {
+        const userId = localStorage.getItem('userId');
+        if (!userId) return;
+        fetch(`${API_BASE_URL}/projects?userId=${userId}`)
+            .then((r) => (r.ok ? r.json() : []))
+            .then((data) => setProjects(Array.isArray(data) ? data : []))
+            .catch(() => setProjects([]));
+    }, []);
+
+    const openProject = async (projectId: string) => {
+        try {
+            const response = await fetch(`${API_BASE_URL}/files/load`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ projectId }),
+            });
+            if (response.ok) {
+                localStorage.setItem('currentProjectId', projectId);
+                navigate('/builder');
+            }
+        } catch (error) {
+            console.error('Failed to load project', error);
         }
-      } catch (error) {
-        console.error("Failed to fetch sidebar projects", error);
-      }
     };
-    fetchSidebarProjects();
-  }, []);
 
-  const handleProjectClick = async (projectId: string) => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/files/load`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId })
-      });
-      if (response.ok) {
-        localStorage.setItem('currentProjectId', projectId);
-        navigate('/builder');
-      }
-    } catch (error) {
-      console.error("Failed to load project", error);
-    }
-  };
+    const logout = () => {
+        ['token', 'userId', 'currentProjectId', 'isPremium', 'username'].forEach((k) => localStorage.removeItem(k));
+        navigate('/');
+    };
 
-  return (
-    <div className="sidebar-container">
-      <div className="sidebar-header">
-        <div className="logo-container">
-            <IconLogo />
-            <div style={{ marginLeft: 'auto', cursor: 'pointer' }}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                    <line x1="9" y1="3" x2="9" y2="21"></line>
-                </svg>
+    const item = (to: string, icon: React.ReactNode, label: string, badge?: number, forceActive?: boolean) => {
+        const active = forceActive !== undefined ? forceActive : location.pathname === to;
+        return (
+            <Link to={to} className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[14.5px] font-medium transition ${active ? 'bg-[#3a2410] text-[#fdba74]' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}>
+                {icon}<span className="flex-1">{label}</span>
+                {badge !== undefined && <span className="rounded-md bg-[#161e2a] px-1.5 py-0.5 text-[11.5px] font-semibold text-slate-400">{badge}</span>}
+            </Link>
+        );
+    };
+
+    return (
+        <aside className="flex w-[240px] shrink-0 flex-col border-r border-[#1f2937] bg-[#0d1219] px-3.5 py-5 max-lg:hidden">
+            <div className="px-2"><Brand /></div>
+            <p className="mt-9 px-3 text-[11px] font-semibold tracking-[0.14em] text-slate-500">WORKSPACE</p>
+            <nav className="mt-2.5 space-y-1">
+                {item('/dashboard', <LayoutGrid size={18} />, 'Dashboard')}
+                {item('/dashboard', <Folder size={18} />, 'My Projects', projects.length, false)}
+                {item('/#templates', <Layers size={18} />, 'Templates')}
+                {item('/profile', <Settings size={18} />, 'Settings')}
+            </nav>
+
+            {projects.length > 0 && (
+                <>
+                    <div className="mx-2 mt-7 border-t border-[#1f2937] pt-5">
+                        <p className="px-1 text-[11px] font-semibold tracking-[0.14em] text-slate-500">RECENT</p>
+                    </div>
+                    <div className="mt-2 space-y-0.5">
+                        {projects.slice(0, 3).map((p) => (
+                            <button key={p.id} onClick={() => openProject(p.id)}
+                                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[14px] text-slate-300 transition hover:bg-white/5 hover:text-white">
+                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#f97316]" />
+                                <span className="flex-1 truncate">{p.name}</span>
+                            </button>
+                        ))}
+                    </div>
+                </>
+            )}
+
+            <div className="mt-auto">
+                <div className="rounded-xl border border-[#1f2937] bg-[#111827] p-4">
+                    <p className="flex items-center gap-2 text-[14px] font-semibold text-white">
+                        <Zap size={15} className="text-[#fb923c]" /> {isPremium ? 'Pro plan' : 'Free plan'}
+                    </p>
+                    {!isPremium && (
+                        <>
+                            <div className="mt-3.5 flex gap-1.5">
+                                {[0, 1, 2].map((i) => (
+                                    <span key={i} className={`h-1.5 flex-1 rounded-full ${i < Math.min(projects.length, 3) ? 'bg-[#f97316]' : 'bg-[#263449]'}`} />
+                                ))}
+                            </div>
+                            <p className="mt-2.5 text-[12.5px] text-slate-400">{Math.min(projects.length, 3)} of 3 active project slots</p>
+                            <Link to="/#pricing" className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold text-[#fb923c] hover:underline">
+                                View plans <ArrowUpRight size={13} />
+                            </Link>
+                        </>
+                    )}
+                    {isPremium && <p className="mt-2 text-[12.5px] text-slate-400">Unlimited projects and premium frameworks.</p>}
+                </div>
+                <div className="mt-4 flex items-center gap-3 border-t border-[#1f2937] px-2 pt-4">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#3a2410] text-[13px] font-bold text-[#fdba74]">
+                        {username.slice(0, 1).toUpperCase()}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[14px] font-semibold text-white">{username}</span>
+                        <span className="block text-[12px] text-slate-500">Personal workspace</span>
+                    </span>
+                    <button onClick={logout} title="Log out" aria-label="Log out" className="text-slate-500 transition hover:text-white">
+                        <LogOut size={17} />
+                    </button>
+                </div>
             </div>
-        </div>
-        
-        <div className="user-account">
-          <div className="user-avatar">
-            <IconUsers />
-          </div>
-          <div className="user-name">User's Account</div>
-        </div>
-
-        <Link to="/" className={`nav-item ${location.pathname === '/' ? 'active' : ''}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-          <span className="nav-icon"><IconHome /></span>
-          Home
-        </Link>
-        <Link to="/profile" className={`nav-item ${location.pathname === '/profile' ? 'active' : ''}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-          <span className="nav-icon"><IconStar /></span>
-          Subscriptions
-        </Link>
-
-        <div className="search-bar">
-          <IconSearch />
-          <span>Search</span>
-        </div>
-      </div>
-
-      <div className="nav-section">
-        <div className="nav-title">Projects</div>
-        <Link to="/dashboard" className={`nav-item ${location.pathname === '/dashboard' ? 'active' : ''}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-          <span className="nav-icon"><IconGrid /></span>
-          All Projects
-        </Link>
-        {projects.map(p => (
-          <div key={p.id} className="nav-item" style={{ paddingLeft: '40px', fontSize: '13px', cursor: 'pointer' }} onClick={() => handleProjectClick(p.id)}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{marginRight: '8px'}}><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</span>
-          </div>
-        ))}
-        <div className="nav-item">
-          <span className="nav-icon"><IconUsers /></span>
-          Shared with me
-        </div>
-        <div className="nav-item">
-          <span className="nav-icon"><IconStar /></span>
-          Starred
-        </div>
-      </div>
-
-      <div className="nav-section">
-        <div className="nav-title">Resources</div>
-        <div className="nav-item">
-          <span className="nav-icon"><IconGlobe /></span>
-          Explore
-        </div>
-        <div className="nav-item">
-          <span className="nav-icon"><IconBook /></span>
-          Learn
-        </div>
-        <div className="nav-item">
-          <span className="nav-icon"><IconBox /></span>
-          Template
-        </div>
-      </div>
-
-      <div className="bottom-card">
-        <div className="card-icon-row">
-            <h4>Share</h4>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"></path><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"></path><path d="M18 12a2 2 0 0 0-2 2c0 1.1.9 2 2 2h4v-4h-4z"></path></svg>
-        </div>
-        <p>Get 10 credits for each share</p>
-      </div>
-
-      <div className="bottom-card" style={{ background: '#1e1f24' }}>
-        <div className="card-icon-row">
-            <div>
-                <h4>100 credit left only</h4>
-                <p>Upgrade to Pro noww</p>
-            </div>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-        </div>
-      </div>
-
-      <div className="copyright">
-        © 2025 IIITV - All rights reserved.
-      </div>
-    </div>
-  );
+        </aside>
+    );
 };
 
 export default Sidebar;

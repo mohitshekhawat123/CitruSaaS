@@ -4,9 +4,104 @@ import { ZipArchive } from "archiver";
 import { prisma } from "../config/prisma.js";
 import { FileType } from "../generated/prisma/enums.js";
 import * as templateService from "../services/templateService.js";
+import { validateStackSelection, mergeStackSelection, type StackSelection } from "../config/stack.js";
+import { generateStackProject, type GeneratedFile } from "../services/stackGenerator.js";
 
 // We are moving to a fully DB-driven system as requested.
 // Removed SANDBOX_ROOT and getProjectPath.
+
+
+// --- Stack generation helpers -------------------------------------------------
+// Generated files live in DB File records like everything else. The project's
+// stack selection is stored in its citrusaas.json file.
+
+async function writeGeneratedFiles(projectId: string, files: GeneratedFile[]) {
+    for (const file of files) {
+        await prisma.file.upsert({
+            where: { id: `${projectId}-${file.path}` },
+            create: {
+                id: `${projectId}-${file.path}`,
+                name: path.basename(file.path),
+                path: file.path,
+                type: FileType.FILE,
+                content: file.content,
+                projectId,
+            },
+            update: { content: file.content },
+        });
+    }
+}
+
+async function readStackSelection(projectId: string): Promise<StackSelection | null> {
+    const record = await prisma.file.findFirst({
+        where: { projectId, path: "citrusaas.json" },
+    });
+    if (!record?.content) return null;
+    try {
+        const parsed = JSON.parse(record.content);
+        const result = validateStackSelection(parsed.selection);
+        return result.ok ? result.selection : null;
+    } catch {
+        return null;
+    }
+}
+
+export const getStack = async (req: Request, res: Response) => {
+    try {
+        const { projectId } = req.query;
+        if (!projectId) return res.status(400).json({ error: "ProjectId is required" });
+        const selection = await readStackSelection(projectId as string);
+        res.json({ selection });
+    } catch (err: any) {
+        console.error(err);
+        res.status(500).json({ error: err.message });
+    }
+};
+
+/**
+ * Add modules to an existing stack project. Auth/database can only be set
+ * when the project has none yet, language is locked, extras accumulate.
+ * Generated files are refreshed; the user's other files are preserved.
+ */
+export const addStackModules = async (req: Request, res: Response) => {
+    try {
+        const { projectId, stack } = req.body;
+        if (!projectId) return res.status(400).json({ error: "ProjectId is required" });
+        const project = await prisma.project.findUnique({ where: { id: projectId } });
+        if (!project) return res.status(404).json({ error: "Project not found" });
+
+        const current = await readStackSelection(projectId);
+        let selection: StackSelection;
+        if (current) {
+            const merged = mergeStackSelection(current, stack ?? {});
+            if (!merged.ok) return res.status(400).json({ error: merged.error });
+            selection = merged.selection;
+        } else {
+            const validated = validateStackSelection(stack);
+            if (!validated.ok) return res.status(400).json({ error: validated.error });
+            selection = validated.selection;
+        }
+
+        const files = generateStackProject(selection, project.name || "citrusaas-project");
+        const keepPaths = new Set(files.map((f) => f.path));
+        // Remove stale generated files (e.g. old module files) but keep user files.
+        const existing = await prisma.file.findMany({ where: { projectId } });
+        const stale = existing.filter(
+            (f: any) =>
+                (f.path.startsWith("src/modules/") || f.path === "src/app.js" || f.path === "src/app.ts" ||
+                 f.path === "src/server.js" || f.path === "src/server.ts") &&
+                !keepPaths.has(f.path)
+        );
+        if (stale.length) {
+            await prisma.file.deleteMany({ where: { id: { in: stale.map((f: any) => f.id) } } });
+        }
+        await writeGeneratedFiles(projectId, files);
+        res.json({ message: "Modules added and project regenerated", selection, files: files.map((f) => f.path) });
+    } catch (err: any) {
+        console.error(err);
+        res.status(500).json({ error: err.message });
+    }
+};
 
 export const createFile = async (req: Request, res: Response) => {
     try {
@@ -222,6 +317,43 @@ export const createTemplateFile = async (req: Request, res: Response) => {
             return res.status(400).json({ error: "moduleId, fileType and projectId are required" });
         }
 
+        // Legacy single-module endpoint now goes through the stack model so
+        // exclusivity rules cannot be bypassed: the module is merged into the
+        // project's selection and the project is regenerated, fully linked.
+        const categoryOf: Record<string, "auth" | "database" | "extras"> = {
+            jwt: "auth", oauth: "auth", sessions: "auth",
+            mongodb: "database", postgre: "database", postgresql: "database",
+            websocket: "extras", stripe: "extras", zod: "extras",
+        };
+        const category = categoryOf[moduleId];
+        if (category) {
+            const project = await prisma.project.findUnique({ where: { id: projectId } });
+            if (!project) return res.status(404).json({ error: "Project not found" });
+            const language = fileType === "ts" ? "typescript" : "javascript";
+            const patch: any = category === "extras" ? { extras: [moduleId] } : { [category]: moduleId };
+            const current = await readStackSelection(projectId);
+            let selection: StackSelection;
+            if (current) {
+                if (current.language !== language) {
+                    return res.status(400).json({
+                        error: `Project language is ${current.language}; modules are generated in that language only.`,
+                    });
+                }
+                const merged = mergeStackSelection(current, patch);
+                if (!merged.ok) return res.status(400).json({ error: merged.error });
+                selection = merged.selection;
+            } else {
+                const validated = validateStackSelection({
+                    language, auth: "none", database: "none", extras: [], ...patch,
+                });
+                if (!validated.ok) return res.status(400).json({ error: validated.error });
+                selection = validated.selection;
+            }
+            const files = generateStackProject(selection, project.name || "citrusaas-project");
+            await writeGeneratedFiles(projectId, files);
+            return res.json({ message: "Module added and project regenerated", selection });
+        }
+
         // Map frontend IDs to specific storage filenames
         const fileMap: Record<string, { ts: string, js: string }> = {
             'jwt': { ts: 'JwtAuth_TS.ts', js: 'JwtAuth_JS.js' },
@@ -276,13 +408,30 @@ export const createTemplateFile = async (req: Request, res: Response) => {
 
 export const initWorkspace = async (req: Request, res: Response) => {
     try {
-        const { projectId } = req.body;
+        const { projectId, stack } = req.body;
         if (!projectId) return res.status(400).json({ error: "ProjectId is required" });
+
+        // Stack projects: validate the selection and generate a linked,
+        // ready-to-run project instead of dropping standalone template files.
+        if (stack) {
+            const validated = validateStackSelection(stack);
+            if (!validated.ok) return res.status(400).json({ error: validated.error });
+            const project = await prisma.project.findUnique({ where: { id: projectId } });
+            if (!project) return res.status(404).json({ error: "Project not found" });
+            const files = generateStackProject(validated.selection, project.name || "citrusaas-project");
+            await prisma.file.deleteMany({ where: { projectId } });
+            await writeGeneratedFiles(projectId, files);
+            return res.json({
+                message: "Stack project generated",
+                selection: validated.selection,
+                files: files.map((f) => f.path),
+            });
+        }
 
         const templateFiles = await templateService.getTemplateFilesWithContent("initial");
 
         await prisma.file.deleteMany({ where: { projectId } });
-        
+
         for (const fileItem of templateFiles) {
             await prisma.file.create({
                 data: {
@@ -334,6 +483,10 @@ export const downloadProjectZip = async (req: Request, res: Response) => {
         archive.pipe(res);
 
         for (const file of files) {
+            // Dependencies and secrets never ship in the ZIP: node_modules is
+            // recreated by `npm install`, .env stays on the user's machine.
+            if (file.path.split('/').includes('node_modules')) continue;
+            if (file.path === '.env' || file.path.endsWith('/.env')) continue;
             archive.append(file.content || '', { name: file.path });
         }
 

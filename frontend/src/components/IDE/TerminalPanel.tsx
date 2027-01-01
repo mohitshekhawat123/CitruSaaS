@@ -3,7 +3,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { API_BASE_URL } from '../../services/api';
-import './TerminalPanel.css';
+import { ChevronDown, Plus, RotateCw, SquareTerminal, Trash2, X } from 'lucide-react';
 
 interface TerminalPanelProps {
     onClose: () => void;
@@ -23,6 +23,7 @@ const TerminalPanel: React.FC<TerminalPanelProps> = ({ onClose }) => {
     const [status, setStatus] = useState<Status>('connecting');
     const [statusText, setStatusText] = useState('Connecting…');
     const [reconnectKey, setReconnectKey] = useState(0);
+    const [tab, setTab] = useState<'terminal' | 'output' | 'problems'>('terminal');
 
     const reconnect = useCallback(() => setReconnectKey((k) => k + 1), []);
 
@@ -36,11 +37,12 @@ const TerminalPanel: React.FC<TerminalPanelProps> = ({ onClose }) => {
         const term = new Terminal({
             cursorBlink: true,
             fontSize: 13,
-            fontFamily: 'Consolas, "Cascadia Mono", Menlo, monospace',
+            fontFamily: '"JetBrains Mono", Consolas, Menlo, monospace',
             theme: {
-                background: '#0f1012',
-                foreground: '#d4d4d4',
-                cursor: '#d4d4d4',
+                background: '#0a0e13',
+                foreground: '#cbd5e1',
+                cursor: '#84cc16',
+                selectionBackground: 'rgba(249,115,22,0.35)',
             },
         });
         const fitAddon = new FitAddon();
@@ -77,6 +79,7 @@ const TerminalPanel: React.FC<TerminalPanelProps> = ({ onClose }) => {
         };
 
         socket.onopen = () => {
+            if (disposed) return;
             // Authenticate in the first message so the token stays out of URLs.
             socket.send(JSON.stringify({
                 type: 'auth',
@@ -88,6 +91,7 @@ const TerminalPanel: React.FC<TerminalPanelProps> = ({ onClose }) => {
         };
 
         socket.onmessage = (event) => {
+            if (disposed) return;
             let msg: { type?: string; data?: string; message?: string; exitCode?: number };
             try {
                 msg = JSON.parse(event.data as string);
@@ -137,7 +141,8 @@ const TerminalPanel: React.FC<TerminalPanelProps> = ({ onClose }) => {
         resizeObserver.observe(container);
         }, 300);
 
-        return () => {
+        const disconnect = () => {
+            if (disposed) return;
             disposed = true;
             clearTimeout(connectTimer);
             resizeObserver?.disconnect();
@@ -145,26 +150,69 @@ const TerminalPanel: React.FC<TerminalPanelProps> = ({ onClose }) => {
             ws?.close();
             term.dispose();
         };
-    }, [reconnectKey]);
+        const restore = (event: PageTransitionEvent) => {
+            if (event.persisted) reconnect();
+        };
+        window.addEventListener('pagehide', disconnect);
+        window.addEventListener('pageshow', restore);
+        window.addEventListener('projectChange', reconnect);
+        return () => {
+            window.removeEventListener('pagehide', disconnect);
+            window.removeEventListener('pageshow', restore);
+            window.removeEventListener('projectChange', reconnect);
+            disconnect();
+        };
+    }, [reconnectKey, reconnect]);
+
+    const tabBtn = (id: 'terminal' | 'output' | 'problems', label: React.ReactNode) => (
+        <button type="button" onClick={() => setTab(id)} aria-pressed={tab === id}
+            className={`relative px-1 py-2 text-[12.5px] font-medium transition ${tab === id ? 'text-white' : 'text-slate-500 hover:text-slate-300'}`}>
+            {label}
+            {tab === id && <span className="absolute inset-x-0 -bottom-px h-[2px] bg-[#f97316]" />}
+        </button>
+    );
 
     return (
-        <div className="terminal-panel">
-            <div className="terminal-panel-header">
-                <span className={`terminal-status-dot terminal-status-${status}`} />
-                <span className="terminal-panel-title">Terminal</span>
-                <span className="terminal-panel-status">{statusText}</span>
-                <span className="terminal-panel-actions">
+        <div className="flex h-full flex-col bg-[#0a0e13]">
+            <div className="flex h-9 shrink-0 items-center gap-4 border-b border-[#161e2a] px-3">
+                {tabBtn('terminal', <span className="inline-flex items-center gap-1.5"><SquareTerminal size={13} className="text-[#fb923c]" /> Terminal</span>)}
+                {tabBtn('output', 'Output')}
+                {tabBtn('problems', <span className="inline-flex items-center gap-1.5">Problems <span className="rounded bg-[#263449] px-1.5 py-px text-[10.5px] font-semibold text-slate-300">0</span></span>)}
+                <span className="ml-auto flex items-center gap-1 text-slate-500">
+                    <span className="mr-1 hidden items-center gap-1 text-[12px] sm:inline-flex">
+                        <SquareTerminal size={13} /> bash <ChevronDown size={12} />
+                    </span>
+                    <button type="button" title="New terminal session" aria-label="New terminal session" onClick={reconnect}
+                        className="rounded p-1.5 transition hover:bg-white/5 hover:text-white"><Plus size={14} /></button>
                     {status !== 'connected' && status !== 'connecting' && (
-                        <button type="button" className="terminal-panel-btn" onClick={reconnect}>
-                            Reconnect
-                        </button>
+                        <button type="button" title="Reconnect" aria-label="Reconnect" onClick={reconnect}
+                            className="rounded p-1.5 transition hover:bg-white/5 hover:text-white"><RotateCw size={13} /></button>
                     )}
-                    <button type="button" className="terminal-panel-btn" onClick={onClose} aria-label="Close terminal">
-                        ✕
-                    </button>
+                    <button type="button" title="Clear / restart shell" aria-label="Restart shell" onClick={reconnect}
+                        className="rounded p-1.5 transition hover:bg-white/5 hover:text-white"><Trash2 size={13} /></button>
+                    <button type="button" title="Close terminal" aria-label="Close terminal" onClick={onClose}
+                        className="rounded p-1.5 transition hover:bg-white/5 hover:text-white"><X size={14} /></button>
                 </span>
             </div>
-            <div className="terminal-panel-body" ref={containerRef} />
+            <div className="relative min-h-0 flex-1">
+                <div ref={containerRef} className={`absolute inset-0 px-2 py-1.5 ${tab === 'terminal' ? '' : 'invisible'}`} />
+                {tab === 'output' && (
+                    <div className="absolute inset-0 overflow-y-auto p-4 font-mono text-[12.5px] leading-6 text-slate-400">
+                        <p>Development server output appears in the terminal.</p>
+                        <p className="text-slate-600">Run your project from the shell, e.g. <span className="text-lime-400">npm run dev</span>.</p>
+                    </div>
+                )}
+                {tab === 'problems' && (
+                    <div className="absolute inset-0 overflow-y-auto p-4 text-[13px] text-slate-400">
+                        <p>No problems have been detected in this workspace.</p>
+                    </div>
+                )}
+            </div>
+            <div className="flex h-6 shrink-0 items-center gap-2 border-t border-[#161e2a] px-3 text-[11.5px] text-slate-500">
+                <span className={`h-1.5 w-1.5 rounded-full ${status === 'connected' ? 'bg-lime-400' : status === 'connecting' ? 'bg-amber-400' : 'bg-red-400'}`} />
+                <span className="truncate">{statusText}</span>
+                {status === 'connected' && <span className="ml-auto text-lime-500">Connected</span>}
+            </div>
         </div>
     );
 };
