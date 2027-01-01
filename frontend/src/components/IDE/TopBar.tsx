@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '../../services/api';
+import { API_BASE_URL, authFetch } from '../../services/api';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { frameworks, Framework } from '../../types/config';
@@ -35,12 +35,25 @@ const TopBar: React.FC<TopBarProps> = ({
     const currentFramework: Framework | null = frameworks.find((f) => f.name === frameworkName) || null;
     const username = localStorage.getItem('username') || 'You';
 
-    const handleDownloadZip = () => {
+    const handleDownloadZip = async () => {
         const currentProjectId = localStorage.getItem('currentProjectId');
-        if (currentProjectId) {
-            window.open(`${API_BASE_URL}/files/download?projectId=${currentProjectId}`, '_blank');
-        } else {
+        if (!currentProjectId) {
             showToast('No project is currently loaded.', 'error');
+            return;
+        }
+        try {
+            // Authenticated download: window.open cannot send the JWT header.
+            const response = await authFetch(`${API_BASE_URL}/files/download?projectId=${currentProjectId}`);
+            if (!response.ok) throw new Error('Download failed');
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${projectName || 'project'}.zip`;
+            a.click();
+            URL.revokeObjectURL(url);
+        } catch {
+            showToast('Could not download the project ZIP.', 'error');
         }
     };
 

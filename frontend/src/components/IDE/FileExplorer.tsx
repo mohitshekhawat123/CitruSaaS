@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '../../services/api';
+import { API_BASE_URL, authFetch } from '../../services/api';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useToast } from '../../contexts/ToastContext';
 import {
@@ -47,7 +47,7 @@ const TreeNode: React.FC<{
         setIsLoading(true);
         const projectId = localStorage.getItem('currentProjectId');
         try {
-            const response = await fetch(`${API_BASE_URL}/files/list?dirPath=${encodeURIComponent(file.path)}&projectId=${projectId}`);
+            const response = await authFetch(`${API_BASE_URL}/files/list?dirPath=${encodeURIComponent(file.path)}&projectId=${projectId}`);
             const data = await response.json();
             if (response.ok) setChildren(data.files);
         } catch (error) {
@@ -116,7 +116,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ onFileSelect, projectName }
     const fetchFiles = useCallback(async () => {
         const projectId = localStorage.getItem('currentProjectId');
         try {
-            const response = await fetch(`${API_BASE_URL}/files/list?projectId=${projectId}`);
+            const response = await authFetch(`${API_BASE_URL}/files/list?projectId=${projectId}`);
             const data = await response.json();
             if (response.ok) setFiles(data.files);
         } catch (error) {
@@ -161,7 +161,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ onFileSelect, projectName }
         const itemPath = parentPath ? `${parentPath}/${newItemName.trim()}` : newItemName.trim();
         const projectId = localStorage.getItem('currentProjectId');
         try {
-            const response = await fetch(`${API_BASE_URL}/files/${kind === 'file' ? 'create' : 'create-folder'}`, {
+            const response = await authFetch(`${API_BASE_URL}/files/${kind === 'file' ? 'create' : 'create-folder'}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(kind === 'file' ? { filePath: itemPath, projectId } : { folderPath: itemPath, projectId }),
@@ -187,7 +187,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({ onFileSelect, projectName }
         if (!item) return;
         const projectId = localStorage.getItem('currentProjectId');
         try {
-            const response = await fetch(`${API_BASE_URL}/files/delete`, {
+            const response = await authFetch(`${API_BASE_URL}/files/delete`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ itemPath: item.path, projectId }),

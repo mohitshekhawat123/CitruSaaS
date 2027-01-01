@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '../../services/api';
+import { API_BASE_URL, authFetch } from '../../services/api';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import FileExplorer from './FileExplorer';
 import TopBar from './TopBar';
@@ -39,7 +39,7 @@ const IDELayout: React.FC = () => {
             const currentProjectId = localStorage.getItem('currentProjectId');
             if (!currentProjectId) return;
             try {
-                const res = await fetch(`${API_BASE_URL}/projects/${currentProjectId}`);
+                const res = await authFetch(`${API_BASE_URL}/projects/${currentProjectId}`);
                 if (res.ok) {
                     const data = await res.json();
                     if (data.name) setProjectName(data.name);
@@ -75,7 +75,7 @@ const IDELayout: React.FC = () => {
         if (existing) { setActiveFile(existing); return; }
         const projectId = localStorage.getItem('currentProjectId');
         try {
-            const response = await fetch(`${API_BASE_URL}/files/content?filePath=${encodeURIComponent(filePath)}&projectId=${projectId}`);
+            const response = await authFetch(`${API_BASE_URL}/files/content?filePath=${encodeURIComponent(filePath)}&projectId=${projectId}`);
             const data = await response.json();
             if (response.ok) {
                 const file: ActiveFile = { name: filePath.split('/').pop() || '', path: filePath, content: data.content };
@@ -102,7 +102,7 @@ const IDELayout: React.FC = () => {
         if (!activeFile) return false;
         const projectId = localStorage.getItem('currentProjectId');
         try {
-            const response = await fetch(`${API_BASE_URL}/files/save`, {
+            const response = await authFetch(`${API_BASE_URL}/files/save`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ filePath: activeFile.path, content, projectId }),

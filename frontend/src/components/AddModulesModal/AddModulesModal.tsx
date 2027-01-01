@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '../../services/api';
+import { API_BASE_URL, authFetch } from '../../services/api';
 import React, { useState, useEffect } from 'react';
 import { Framework, StackSelection, defaultStack, validateStack } from '../../types/config';
 import StackPicker from '../StackPicker/StackPicker';
@@ -24,7 +24,7 @@ const AddModulesModal: React.FC<AddModulesModalProps> = ({ isOpen, onClose, fram
         const projectId = localStorage.getItem('currentProjectId');
         if (!projectId) return;
         setLoading(true);
-        fetch(`${API_BASE_URL}/files/stack?projectId=${encodeURIComponent(projectId)}`)
+        authFetch(`${API_BASE_URL}/files/stack?projectId=${encodeURIComponent(projectId)}`)
             .then((r) => r.json())
             .then((data) => {
                 setCurrent(data.selection ?? null);
@@ -42,7 +42,7 @@ const AddModulesModal: React.FC<AddModulesModalProps> = ({ isOpen, onClose, fram
         setIsAdding(true);
         setError('');
         try {
-            const res = await fetch(`${API_BASE_URL}/files/modules`, {
+            const res = await authFetch(`${API_BASE_URL}/files/modules`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ projectId, stack }),

@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '../services/api';
+import { API_BASE_URL, authFetch } from '../services/api';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar/Sidebar';
@@ -65,7 +65,7 @@ const Dashboard: React.FC = () => {
         try {
             const userId = localStorage.getItem('userId');
             if (!userId) { setProjects([]); setIsLoading(false); return; }
-            const response = await fetch(`${API_BASE_URL}/projects?userId=${userId}`);
+            const response = await authFetch(`${API_BASE_URL}/projects?userId=${userId}`);
             if (response.ok) {
                 const data = await response.json();
                 setProjects(Array.isArray(data) ? data : []);
@@ -98,7 +98,7 @@ const Dashboard: React.FC = () => {
 
     const openProject = async (projectId: string) => {
         try {
-            const response = await fetch(`${API_BASE_URL}/files/load`, {
+            const response = await authFetch(`${API_BASE_URL}/files/load`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ projectId }),
@@ -116,7 +116,7 @@ const Dashboard: React.FC = () => {
         setMenuFor(null);
         if (!window.confirm(`Delete "${project.name}"? This cannot be undone.`)) return;
         try {
-            const response = await fetch(`${API_BASE_URL}/projects/${project.id}`, { method: 'DELETE' });
+            const response = await authFetch(`${API_BASE_URL}/projects/${project.id}`, { method: 'DELETE' });
             if (response.ok) {
                 setProjects((prev) => prev.filter((p) => p.id !== project.id));
                 showToast(`Project "${project.name}" deleted.`, 'success');

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { API_BASE_URL } from '../../services/api';
+import { API_BASE_URL, authFetch } from '../../services/api';
 import { Brand } from '../Brand/Brand';
 import { ArrowUpRight, Folder, Layers, LayoutGrid, LogOut, Settings, Zap } from 'lucide-react';
 
@@ -14,7 +14,7 @@ const Sidebar: React.FC = () => {
     useEffect(() => {
         const userId = localStorage.getItem('userId');
         if (!userId) return;
-        fetch(`${API_BASE_URL}/projects?userId=${userId}`)
+        authFetch(`${API_BASE_URL}/projects?userId=${userId}`)
             .then((r) => (r.ok ? r.json() : []))
             .then((data) => setProjects(Array.isArray(data) ? data : []))
             .catch(() => setProjects([]));
@@ -22,7 +22,7 @@ const Sidebar: React.FC = () => {
 
     const openProject = async (projectId: string) => {
         try {
-            const response = await fetch(`${API_BASE_URL}/files/load`, {
+            const response = await authFetch(`${API_BASE_URL}/files/load`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ projectId }),

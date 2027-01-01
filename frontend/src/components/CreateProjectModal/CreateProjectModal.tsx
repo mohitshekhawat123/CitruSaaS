@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '../../services/api';
+import { API_BASE_URL, authFetch } from '../../services/api';
 import React, { useState, useEffect } from 'react';
 import { Framework, frameworks, StackSelection, defaultStack, validateStack } from '../../types/config';
 import StackPicker from '../StackPicker/StackPicker';
@@ -50,7 +50,7 @@ const CreateProjectModal: React.FC<CreateProjectModalProps> = ({ isOpen, onClose
         setIsCreating(true);
         const userId = localStorage.getItem('userId');
         try {
-            const res = await fetch(`${API_BASE_URL}/projects`, {
+            const res = await authFetch(`${API_BASE_URL}/projects`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -70,7 +70,7 @@ const CreateProjectModal: React.FC<CreateProjectModalProps> = ({ isOpen, onClose
                     const stackError = validateStack(stack);
                     if (stackError) { setError(stackError); setIsCreating(false); return; }
                 }
-                const initRes = await fetch(`${API_BASE_URL}/files/init`, {
+                const initRes = await authFetch(`${API_BASE_URL}/files/init`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ projectId: data.id, ...(isNodeStack ? { stack } : {}) }),

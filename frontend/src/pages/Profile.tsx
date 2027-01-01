@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Sidebar from '../components/Sidebar/Sidebar';
-import { API_BASE_URL } from '../services/api';
+import { API_BASE_URL, authFetch } from '../services/api';
 import { useNavigate } from 'react-router-dom';
 import { Crown, Settings, User } from 'lucide-react';
 
@@ -14,16 +14,25 @@ const Profile: React.FC = () => {
         setUserId(localStorage.getItem('userId') || 'Guest');
         setUsername(localStorage.getItem('username') || '');
         setIsPremium(localStorage.getItem('isPremium') === 'true');
+        // Server is the source of truth for premium (webhook-granted).
+        authFetch(`${API_BASE_URL}/users/me`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+                if (data?.user) {
+                    setIsPremium(!!data.user.isPremium);
+                    localStorage.setItem('isPremium', String(!!data.user.isPremium));
+                    if (data.user.username) setUsername(data.user.username);
+                }
+            })
+            .catch(() => {});
     }, []);
 
     const handleCancelSubscription = async () => {
         const currentUserId = localStorage.getItem('userId');
         if (!currentUserId) return;
         try {
-            const response = await fetch(`${API_BASE_URL}/users/premium/cancel`, {
+            const response = await authFetch(`${API_BASE_URL}/users/premium/cancel`, {
                 method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId: currentUserId }),
             });
             if (response.ok) {
                 localStorage.setItem('isPremium', 'false');

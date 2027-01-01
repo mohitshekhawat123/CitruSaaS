@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '../services/api';
+import { API_BASE_URL, authFetch } from '../services/api';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import CreateProjectModal from '../components/CreateProjectModal/CreateProjectModal';
@@ -110,36 +110,39 @@ const Home: React.FC = () => {
     const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
     const [projects, setProjects] = useState<any[]>([]);
     const [isLoggedIn, setIsLoggedIn] = useState(false);
+    const [paymentMessage, setPaymentMessage] = useState('');
     const navigate = useNavigate();
 
     useEffect(() => {
         setIsLoggedIn(!!localStorage.getItem('token'));
         const userId = localStorage.getItem('userId');
         if (userId) {
-            fetch(`${API_BASE_URL}/projects?userId=${userId}`)
+            authFetch(`${API_BASE_URL}/projects?userId=${userId}`)
                 .then((r) => (r.ok ? r.json() : []))
                 .then((data) => setProjects(Array.isArray(data) ? data : []))
                 .catch(() => setProjects([]));
         }
         const queryParams = new URLSearchParams(window.location.search);
         if (queryParams.has('session_id') || queryParams.has('payment_id')) {
-            const upgradeUser = async () => {
-                const uid = localStorage.getItem('userId');
-                if (uid) {
-                    try {
-                        const response = await fetch(`${API_BASE_URL}/users/premium`, {
-                            method: 'PUT',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ userId: uid }),
-                        });
-                        if (response.ok) localStorage.setItem('isPremium', 'true');
-                    } catch (e) {
-                        console.error('Failed to upgrade user', e);
+            // Returning from Dodo checkout. Premium is granted only by the
+            // verified Dodo webhook on the backend — never here. Just
+            // refetch the account and show the real status.
+            (async () => {
+                try {
+                    const response = await authFetch(`${API_BASE_URL}/users/me`);
+                    if (response.ok) {
+                        const data = await response.json();
+                        const premium = !!data.user?.isPremium;
+                        localStorage.setItem('isPremium', String(premium));
+                        setPaymentMessage(premium
+                            ? 'Payment confirmed — Premium is active on your account.'
+                            : 'Payment received. Premium activates once Dodo confirms it (usually a few seconds); refresh if it does not appear.');
                     }
+                } catch (e) {
+                    console.error('Failed to refresh account after payment', e);
                 }
                 window.history.replaceState({}, document.title, "/");
-            };
-            upgradeUser();
+            })();
         }
     }, [isAuthOpen]);
 
@@ -156,12 +159,13 @@ const Home: React.FC = () => {
 
     const handleSubscriptionClick = async () => {
         try {
-            const response = await fetch(`${API_BASE_URL}/dodo/checkout`, {
+            const response = await authFetch(`${API_BASE_URL}/dodo/checkout`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
+                // No billing address here: Dodo collects it at checkout,
+                // and the backend attaches customer + userId metadata.
                 body: JSON.stringify({
                     product_cart: [{ product_id: import.meta.env.VITE_DODO_PRODUCT_ID, quantity: 1 }],
-                    billing: { city: "San Francisco", country: "US", state: "CA", street: "123 Main St", zipcode: "94105" },
                 }),
             });
             if (response.ok) {
@@ -222,6 +226,11 @@ const Home: React.FC = () => {
                 </div>
             </header>
 
+            {paymentMessage && (
+                <div className="mx-auto mt-6 max-w-[1216px] px-5 lg:px-0">
+                    <p className="rounded-lg border border-lime-900 bg-[#16240f] px-4 py-3 text-[14px] text-lime-300">{paymentMessage}</p>
+                </div>
+            )}
             <section className="relative">
                 <img src={heroValley} alt="" aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[636px] w-full object-cover object-bottom opacity-90 [mask-image:linear-gradient(to_bottom,black_55%,transparent)]" />
                 <div className="relative mx-auto max-w-[1216px] px-5 pt-20 text-center lg:px-0">
