@@ -118,7 +118,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMode = 'l
                         <span className="mb-2 block text-sm font-medium text-slate-200">Email address</span>
                         <span className="relative block">
                             <Mail size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
-                            <input className="input-dark pl-10" type="email" placeholder="you@example.com" value={email}
+                            <input className="input-dark" style={{ paddingLeft: 40 }} type="email" placeholder="you@example.com" value={email}
                                 onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
                         </span>
                     </label>
@@ -129,7 +129,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMode = 'l
                         </span>
                         <span className="relative block">
                             <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
-                            <input className="input-dark pl-10 pr-11" type={showPassword ? 'text' : 'password'}
+                            <input className="input-dark" style={{ paddingLeft: 40, paddingRight: 44 }} type={showPassword ? 'text' : 'password'}
                                 placeholder="Enter your password" value={password}
                                 onChange={(e) => setPassword(e.target.value)} required
                                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />

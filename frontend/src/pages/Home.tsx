@@ -214,7 +214,7 @@ const Home: React.FC = () => {
                             <button className="btn-primary" onClick={() => navigate('/dashboard')}>Open Dashboard <ArrowRight size={16} /></button>
                         ) : (
                             <>
-                                <button className="btn-ghost" onClick={() => openAuth('login')}>Sign in</button>
+                                <button className="btn-ghost whitespace-nowrap max-sm:hidden" onClick={() => openAuth('login')}>Sign in</button>
                                 <button className="btn-primary" onClick={startBuilding}>Start Building <ArrowRight size={16} /></button>
                             </>
                         )}

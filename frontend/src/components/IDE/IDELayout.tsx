@@ -30,6 +30,7 @@ const IDELayout: React.FC = () => {
     const [frameworkName, setFrameworkName] = useState<string | undefined>(undefined);
     const [previewUrl, setPreviewUrl] = useState('http://localhost:5173');
     const [previewKey, setPreviewKey] = useState(0);
+    const [previewLoaded, setPreviewLoaded] = useState(false);
     const dragState = useRef<{ startY: number; startHeight: number } | null>(null);
     const { showToast } = useToast();
 
@@ -198,21 +199,35 @@ const IDELayout: React.FC = () => {
                         {rightTab === 'preview' ? (
                             <div className="flex min-h-0 flex-1 flex-col p-3">
                                 <div className="flex items-center gap-1.5">
-                                    <button aria-label="Reload preview" title="Reload preview" onClick={() => setPreviewKey((k) => k + 1)}
+                                    <button aria-label="Reload preview" title="Reload preview" onClick={() => { setPreviewLoaded(true); setPreviewKey((k) => k + 1); }}
                                         className="rounded-md p-1.5 text-slate-500 transition hover:bg-white/5 hover:text-white"><RefreshCw size={14} /></button>
                                     <label className="relative min-w-0 flex-1">
                                         <Lock size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-600" />
                                         <input value={previewUrl} onChange={(e) => setPreviewUrl(e.target.value)}
-                                            onKeyDown={(e) => { if (e.key === 'Enter') setPreviewKey((k) => k + 1); }}
+                                            onKeyDown={(e) => { if (e.key === 'Enter') { setPreviewLoaded(true); setPreviewKey((k) => k + 1); } }}
                                             aria-label="Preview URL"
                                             className="w-full rounded-md border border-[#1f2937] bg-[#0b0f14] py-1.5 pl-7 pr-2 font-mono text-[12px] text-slate-300 outline-none focus:border-[#f97316]" />
                                     </label>
                                     <a href={normalizedPreview} target="_blank" rel="noreferrer" aria-label="Open preview in new tab" title="Open in new tab"
                                         className="rounded-md p-1.5 text-slate-500 transition hover:bg-white/5 hover:text-white"><ExternalLink size={14} /></a>
                                 </div>
-                                <div className="mt-3 min-h-0 flex-1 overflow-hidden rounded-lg border border-[#1f2937] bg-white">
-                                    <iframe key={previewKey} src={normalizedPreview} title="Live preview" className="h-full w-full border-0" />
-                                </div>
+                                {previewLoaded ? (
+                                    <div className="mt-3 min-h-0 flex-1 overflow-hidden rounded-lg border border-[#1f2937] bg-white">
+                                        <iframe key={previewKey} src={normalizedPreview} title="Live preview" className="h-full w-full border-0" />
+                                    </div>
+                                ) : (
+                                    <div className="dot-grid mt-3 flex min-h-0 flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-[#263449] px-6 text-center">
+                                        <Globe size={24} className="text-[#fb923c]" />
+                                        <p className="mt-3 text-[14px] font-medium text-slate-200">No preview running yet</p>
+                                        <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-500">
+                                            Start your dev server in the terminal (for example <span className="font-mono text-lime-400">npm run dev</span>), then load its port here.
+                                        </p>
+                                        <button className="btn-primary mt-5 !px-4 !py-2 text-[13px]"
+                                            onClick={() => { setPreviewLoaded(true); setPreviewKey((k) => k + 1); }}>
+                                            Load preview
+                                        </button>
+                                    </div>
+                                )}
                                 <p className="mt-3 text-[12px] text-slate-500">
                                     Start your dev server in the terminal, then point the preview at its port.
                                 </p>

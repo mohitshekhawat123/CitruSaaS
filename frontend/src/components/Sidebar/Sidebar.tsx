@@ -41,8 +41,8 @@ const Sidebar: React.FC = () => {
         navigate('/');
     };
 
-    const item = (to: string, icon: React.ReactNode, label: string, badge?: number) => {
-        const active = location.pathname === to;
+    const item = (to: string, icon: React.ReactNode, label: string, badge?: number, forceActive?: boolean) => {
+        const active = forceActive !== undefined ? forceActive : location.pathname === to;
         return (
             <Link to={to} className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[14.5px] font-medium transition ${active ? 'bg-[#3a2410] text-[#fdba74]' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}>
                 {icon}<span className="flex-1">{label}</span>
@@ -57,7 +57,7 @@ const Sidebar: React.FC = () => {
             <p className="mt-9 px-3 text-[11px] font-semibold tracking-[0.14em] text-slate-500">WORKSPACE</p>
             <nav className="mt-2.5 space-y-1">
                 {item('/dashboard', <LayoutGrid size={18} />, 'Dashboard')}
-                {item('/dashboard', <Folder size={18} />, 'My Projects', projects.length)}
+                {item('/dashboard', <Folder size={18} />, 'My Projects', projects.length, false)}
                 {item('/#templates', <Layers size={18} />, 'Templates')}
                 {item('/profile', <Settings size={18} />, 'Settings')}
             </nav>

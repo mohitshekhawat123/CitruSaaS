@@ -128,7 +128,7 @@ const CreateProjectModal: React.FC<CreateProjectModalProps> = ({ isOpen, onClose
         const selected = (selectedFramework?.id || 'blank') === id;
         return (
             <button key={id} type="button" onClick={() => pickTemplate(fw)}
-                className={`flex items-center gap-3.5 rounded-lg border p-4 text-left transition ${selected ? 'border-[#f97316] bg-[#2a1a08]' : 'border-[#263449] bg-[#0e141d] hover:border-[#334155]'}`}>
+                className={`flex w-full items-center gap-3.5 rounded-lg border p-4 text-left transition ${selected ? 'border-[#f97316] bg-[#2a1a08]' : 'border-[#263449] bg-[#0e141d] hover:border-[#334155]'}`}>
                 <span className="font-mono text-[17px] font-bold" style={{ color: meta.color }}>{meta.mark}</span>
                 <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14.5px] font-semibold text-white">{fw ? fw.name : 'Blank'}</span>
@@ -169,7 +169,7 @@ const CreateProjectModal: React.FC<CreateProjectModalProps> = ({ isOpen, onClose
                                     ? <Globe size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                                     : <Lock size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />}
                                 <select value={privacy} onChange={(e) => setPrivacy(e.target.value as 'public' | 'private')}
-                                    className="input-dark appearance-none pl-10" aria-label="Visibility">
+                                    className="input-dark appearance-none" style={{ paddingLeft: 40 }} aria-label="Visibility">
                                     <option value="public">Public</option>
                                     <option value="private">Private</option>
                                 </select>
