@@ -6,6 +6,7 @@ import { FileType } from "../generated/prisma/enums.js";
 import * as templateService from "../services/templateService.js";
 import { validateStackSelection, mergeStackSelection, type StackSelection } from "../config/stack.js";
 import { generateStackProject, type GeneratedFile } from "../services/stackGenerator.js";
+import { requireOwnedProject } from "../services/ownership.js";
 
 // We are moving to a fully DB-driven system as requested.
 // Removed SANDBOX_ROOT and getProjectPath.
@@ -50,6 +51,7 @@ export const getStack = async (req: Request, res: Response) => {
     try {
         const { projectId } = req.query;
         if (!projectId) return res.status(400).json({ error: "ProjectId is required" });
+        if (!(await requireOwnedProject(req, res, projectId))) return;
         const selection = await readStackSelection(projectId as string);
         res.json({ selection });
     } catch (err: any) {
@@ -67,8 +69,10 @@ export const addStackModules = async (req: Request, res: Response) => {
     try {
         const { projectId, stack } = req.body;
         if (!projectId) return res.status(400).json({ error: "ProjectId is required" });
-        const project = await prisma.project.findUnique({ where: { id: projectId } });
-        if (!project) return res.status(404).json({ error: "Project not found" });
+        const ownedProject = await requireOwnedProject(req, res, projectId);
+        if (!ownedProject) return;
+        const project = await requireOwnedProject(req, res, projectId);
+        if (!project) return;
 
         const current = await readStackSelection(projectId);
         let selection: StackSelection;
@@ -109,6 +113,8 @@ export const createFile = async (req: Request, res: Response) => {
         if (!filePath || !projectId) {
             return res.status(400).json({ error: "FilePath and ProjectId are required" });
         }
+        if (!(await requireOwnedProject(req, res, projectId))) return;
+        if (!(await requireOwnedProject(req, res, projectId))) return;
 
         const existing = await prisma.file.findFirst({
             where: { projectId, path: filePath }
@@ -142,6 +148,7 @@ export const createFolder = async (req: Request, res: Response) => {
         if (!folderPath || !projectId) {
             return res.status(400).json({ error: "FolderPath and ProjectId are required" });
         }
+        if (!(await requireOwnedProject(req, res, projectId))) return;
 
         const existing = await prisma.file.findFirst({
             where: { projectId, path: folderPath }
@@ -174,6 +181,7 @@ export const deleteItem = async (req: Request, res: Response) => {
         if (!itemPath || !projectId) {
             return res.status(400).json({ error: "itemPath and ProjectId are required" });
         }
+        if (!(await requireOwnedProject(req, res, projectId))) return;
 
         // Delete the item and its children (if it's a folder)
         await prisma.file.deleteMany({
@@ -223,9 +231,7 @@ export const loadProject = async (req: Request, res: Response) => {
             return res.status(400).json({ error: "ProjectId is required" });
         }
 
-        // Just check if project exists, nothing to write to disk anymore
-        const project = await prisma.project.findUnique({ where: { id: projectId } });
-        if (!project) return res.status(404).json({ error: "Project not found" });
+        if (!(await requireOwnedProject(req, res, projectId))) return;
 
         res.json({ message: "Project loading confirmed (DB driven)" });
     } catch (err: any) {
@@ -240,6 +246,7 @@ export const getFile = async (req: Request, res: Response) => {
         if (!filePath || !projectId) {
             return res.status(400).json({ error: "FilePath and ProjectId are required" });
         }
+        if (!(await requireOwnedProject(req, res, projectId))) return;
 
         const file = await prisma.file.findFirst({
             where: { projectId: projectId as string, path: filePath as string }
@@ -262,6 +269,7 @@ export const listFiles = async (req: Request, res: Response) => {
         if (!projectId) {
             return res.status(400).json({ error: "ProjectId is required" });
         }
+        if (!(await requireOwnedProject(req, res, projectId))) return;
 
         const parentPath = typeof dirPath === 'string' && dirPath !== '.' ? dirPath : '';
         
@@ -316,6 +324,8 @@ export const createTemplateFile = async (req: Request, res: Response) => {
         if (!moduleId || !fileType || !projectId) {
             return res.status(400).json({ error: "moduleId, fileType and projectId are required" });
         }
+        const ownedProject = await requireOwnedProject(req, res, projectId);
+        if (!ownedProject) return;
 
         // Legacy single-module endpoint now goes through the stack model so
         // exclusivity rules cannot be bypassed: the module is merged into the
@@ -327,8 +337,7 @@ export const createTemplateFile = async (req: Request, res: Response) => {
         };
         const category = categoryOf[moduleId];
         if (category) {
-            const project = await prisma.project.findUnique({ where: { id: projectId } });
-            if (!project) return res.status(404).json({ error: "Project not found" });
+            const project = ownedProject;
             const language = fileType === "ts" ? "typescript" : "javascript";
             const patch: any = category === "extras" ? { extras: [moduleId] } : { [category]: moduleId };
             const current = await readStackSelection(projectId);
@@ -416,9 +425,7 @@ export const initWorkspace = async (req: Request, res: Response) => {
         if (stack) {
             const validated = validateStackSelection(stack);
             if (!validated.ok) return res.status(400).json({ error: validated.error });
-            const project = await prisma.project.findUnique({ where: { id: projectId } });
-            if (!project) return res.status(404).json({ error: "Project not found" });
-            const files = generateStackProject(validated.selection, project.name || "citrusaas-project");
+            const files = generateStackProject(validated.selection, ownedProject.name || "citrusaas-project");
             await prisma.file.deleteMany({ where: { projectId } });
             await writeGeneratedFiles(projectId, files);
             return res.json({
@@ -459,8 +466,8 @@ export const downloadProjectZip = async (req: Request, res: Response) => {
             return res.status(400).json({ error: "ProjectId is required" });
         }
 
-        const project = await prisma.project.findUnique({ where: { id: projectId as string } });
-        if (!project) return res.status(404).json({ error: "Project not found" });
+        const project = await requireOwnedProject(req, res, projectId);
+        if (!project) return;
 
         const files = await prisma.file.findMany({
             where: { projectId: projectId as string, type: FileType.FILE }

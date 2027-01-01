@@ -1,7 +1,12 @@
 import { Router } from "express";
+import usermiddleware from "../services/userMiddlerware.js";
 import { createFile, createFolder, deleteItem, saveFile, getFile, listFiles, createTemplateFile, initWorkspace, loadProject, downloadProjectZip, getStack, addStackModules } from "../controllers/fileController.js";
 
 const router = Router();
+
+// All routes here require a valid JWT; ownership is checked per project
+// in the controllers (see services/ownership.ts).
+router.use(usermiddleware);
 
 router.post("/files/create", createFile);
 router.post("/files/create-folder", createFolder);

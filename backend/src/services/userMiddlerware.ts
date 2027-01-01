@@ -1,37 +1,43 @@
-import jwt from 'jsonwebtoken';
-const JWT_SECRET = process.env.jwt_secret as string;
+import jwt from "jsonwebtoken";
+import type { NextFunction, Request, Response } from "express";
 
-const usermiddleware = (req: any, res: any, next: any) => {
-    // const username=req.headers.username;
-    // const password=req.headers.password;
+export interface AuthUser {
+  userId: string;
+  username?: string;
+  email?: string;
+}
 
-    const authHeader = req.headers.authorization;
-    if (!authHeader) {
-        return res.status(401).json({ error: "Unauthorized: No token provided" });
+export type AuthedRequest = Request & { user: AuthUser };
+
+/**
+ * JWT auth middleware. Every non-public API route goes through this.
+ * Token payload: { userId, username, email }, signed with the lowercase
+ * `jwt_secret` env var (exact name, shared with the terminal service).
+ */
+const usermiddleware = (req: Request, res: Response, next: NextFunction) => {
+  const secret = process.env.jwt_secret;
+  if (!secret) {
+    console.error("[auth] jwt_secret env var is not set");
+    return res.status(500).json({ error: "Server auth is not configured" });
+  }
+  const authHeader = req.headers.authorization;
+  const token =
+    authHeader && authHeader.startsWith("Bearer ")
+      ? authHeader.slice("Bearer ".length).trim()
+      : null;
+  if (!token) {
+    return res.status(401).json({ error: "Unauthorized: No token provided" });
+  }
+  try {
+    const decoded = jwt.verify(token, secret) as AuthUser;
+    if (!decoded || typeof decoded.userId !== "string" || !decoded.userId) {
+      return res.status(401).json({ error: "Unauthorized: Invalid token" });
     }
-
-    const token = authHeader.split(" ")[1];
-    if (!token) {
-        return res.status(401).json({ error: "Unauthorized: No token provided" });
-    }
-
-    try {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        req.user = decoded;
-        next();
-    } catch (err) {
-        return res.status(401).json({ error: "Unauthorized: Invalid token" });
-    }
-
-    // User.findOne({username:username}).then((user)=>{
-    //     if(!user){
-    //         return res.status(401).json({error:"Unauthorized: User not found"});
-    //     }
-    //     if(user.password !== password){
-    //         return res.status(401).json({error:"Unauthorized: Incorrect password"});
-    //     }
-    //     next();
-    // })
+    (req as AuthedRequest).user = decoded;
+    return next();
+  } catch {
+    return res.status(401).json({ error: "Unauthorized: Invalid token" });
+  }
 };
 
 export default usermiddleware;
