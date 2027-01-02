@@ -71,9 +71,9 @@ export async function buildSystemPrompt(projectId: string, projectName: string, 
     orderBy: { path: "asc" },
   });
   const tree = files
-    .filter((f) => !isEnvFilePath(f.path) || f.path.endsWith(".env.example"))
+    .filter((f: { path: string }) => !isEnvFilePath(f.path) || f.path.endsWith(".env.example"))
     .slice(0, MAX_TREE_PATHS)
-    .map((f) => f.path)
+    .map((f: { path: string }) => f.path)
     .join("\n");
 
   let currentFileSection = "";

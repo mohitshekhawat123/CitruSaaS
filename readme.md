@@ -184,3 +184,23 @@ escapes exist and env values passed to a container are visible via
 `docker inspect` to anyone with daemon access. Public multi-tenant
 hosting still needs host hardening, egress controls, and ideally a
 microVM/gVisor-class runtime.
+
+## ✨ AI panel (Citru AI)
+
+The IDE's AI tab is a Gemini-backed coding assistant: explain the current
+file, fix an error, or generate code, with streaming replies. Code blocks
+have **Copy** and **Apply to file** (explicit click + confirm; replaces
+the current file through the normal save path).
+
+- Set `GEMINI_API_KEY` in `backend/.env` (key from
+  https://aistudio.google.com/apikey). `GEMINI_MODEL` is optional and
+  defaults to `gemini-2.5-flash`. Without a key the panel shows a setup
+  note and the API returns a clear 503.
+- The key stays on the backend and is sent to Google in a header; it
+  never reaches the browser.
+- Context is built server-side: project file tree, the current file
+  (toggleable in the panel), the editor selection, and the last run
+  error for "Fix the error". `.env*` files and Env Manager values are
+  never included. Requests are rate-limited per user
+  (`AI_RATE_LIMIT_PER_MIN`, default 20).
+- AI suggestions can be wrong — review code before applying it.
