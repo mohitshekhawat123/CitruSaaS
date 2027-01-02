@@ -35,6 +35,8 @@ model Project {
   user        User?     @relation(fields: [userId], references: [id])
   files       File[]
   envVars     ProjectEnvVar[]
+  gitConnection ProjectGitConnection?
+  deployment  ProjectDeployment?
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@map("projects")
@@ -81,4 +83,37 @@ model ProjectEnvVar {
 
   @@unique([projectId, key])
   @@map("project_env_vars")
+}
+
+// Per-project GitHub connection. The Personal Access Token is
+// AES-256-GCM encrypted by backend/src/services/envService.ts helpers
+// before storage; plaintext never reaches the database or the frontend.
+model ProjectGitConnection {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId      String   @unique @db.Uuid
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  repoUrl        String
+  encryptedToken String
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("project_git_connections")
+}
+
+// Per-project public deployment (Docker container behind /apps/:slug).
+// Status is reconciled against Docker container labels on backend boot.
+model ProjectDeployment {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId     String   @unique @db.Uuid
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  slug          String   @unique
+  status        String   @default("stopped") // building|running|stopped|error
+  containerName String?
+  imageTag      String?
+  port          Int?
+  lastError     String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("project_deployments")
 }

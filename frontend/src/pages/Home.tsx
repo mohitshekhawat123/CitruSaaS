@@ -197,7 +197,7 @@ const Home: React.FC = () => {
         { icon: Blocks, title: 'Module Generator', text: 'Scaffold auth, API routes, payments, or file uploads without writing boilerplate.' },
         { icon: GithubIcon, title: 'GitHub Login', text: 'Sign in with GitHub and keep your work tied to one developer identity.' },
         { icon: Layers, title: 'Templates', text: 'Start from Node, Python, HTML/CSS/JS, or a blank workspace you can make your own.' },
-        { icon: Sparkles, title: 'AI Assistant', text: "Ask for explanations or help with the file you're already editing.", badge: 'Coming soon' },
+        { icon: Sparkles, title: 'AI Assistant', text: "Ask for explanations or help with the file you're already editing.", badge: 'Gemini' },
     ];
 
     return (

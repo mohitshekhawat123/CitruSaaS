@@ -91,9 +91,28 @@ const MonacoPane: React.FC<MonacoPaneProps> = ({
         const cursorSub = editor.onDidChangeCursorPosition((e) => {
             propsRef.current.onCursorChange(e.position.lineNumber, e.position.column);
         });
+        // Share the current selection with the AI panel as context.
+        const selectionSub = editor.onDidChangeCursorSelection((e) => {
+            const model = editor.getModel();
+            const text = model && !e.selection.isEmpty() ? model.getValueInRange(e.selection) : '';
+            window.dispatchEvent(new CustomEvent('editorSelection', { detail: text }));
+        });
+        // AI "Apply to file" replaces the model even when it was dirty.
+        const onAiApply = (e: Event) => {
+            const { path, content } = (e as CustomEvent).detail || {};
+            const model = modelsRef.current.get(path);
+            if (model && !model.isDisposed() && typeof content === 'string') {
+                savedRef.current.set(path, content);
+                model.setValue(content);
+                propsRef.current.onFileDirtyChange(path, false);
+            }
+        };
+        window.addEventListener('aiApplyFile', onAiApply);
 
         return () => {
             cursorSub.dispose();
+            selectionSub.dispose();
+            window.removeEventListener('aiApplyFile', onAiApply);
             editor.dispose();
             editorRef.current = null;
             for (const model of modelsRef.current.values()) model.dispose();

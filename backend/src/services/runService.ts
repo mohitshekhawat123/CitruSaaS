@@ -1,12 +1,18 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { promises as fs } from "node:fs";
+import http from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { prisma } from "../config/prisma.js";
 import { resolveInsideWorkspace, sanitizeRelativePath } from "./terminalService.js";
 import { getEnvForRun } from "./envService.js";
+import {
+  buildContainerArgs, containerName, dockerAvailable, dockerBin, dockerExec,
+  executionEnabled, isProduction, isSandboxRequested,
+} from "./sandboxService.js";
 
 /**
  * Run + Preview (Phase: run-preview).
@@ -48,10 +54,8 @@ const runWorkspacesRoot = path.join(backendRoot, "run-workspaces");
 const npmCacheDir = path.join(backendRoot, ".npm-cache");
 
 export function isRunEnabled(): boolean {
-  const flag = process.env.ENABLE_RUN?.trim().toLowerCase();
-  if (flag === "false") return false;
-  if (flag === "true") return true;
-  return process.env.NODE_ENV !== "production";
+  // Production: ENABLE_RUN=true only counts with DOCKER_SANDBOX=true.
+  return executionEnabled(process.env.ENABLE_RUN);
 }
 
 interface RunRecord {
@@ -67,6 +71,8 @@ interface RunRecord {
   previewToken: string;
   lastActivity: number;
   stopping: boolean;
+  sandbox: boolean;
+  container: string | null;
 }
 
 const runs = new Map<string, RunRecord>();
@@ -86,6 +92,7 @@ export interface RunStatus {
   exitCode: number | null;
   error: string | null;
   previewPath: string | null;
+  sandbox: boolean;
   logs: string[];
 }
 
@@ -94,7 +101,8 @@ export function getRunStatus(projectId: string): RunStatus {
   if (!record) {
     return {
       enabled: isRunEnabled(), state: "idle", port: null, startedAt: null,
-      exitCode: null, error: null, previewPath: null, logs: [],
+      exitCode: null, error: null, previewPath: null,
+      sandbox: isSandboxRequested(), logs: [],
     };
   }
   return {
@@ -108,6 +116,7 @@ export function getRunStatus(projectId: string): RunStatus {
       record.state === "running" && record.port
         ? `/preview/${projectId}/?preview_token=${record.previewToken}`
         : null,
+    sandbox: record.sandbox,
     logs: record.logs.slice(-200),
   };
 }
@@ -141,17 +150,20 @@ function parseDotEnv(content: string): Record<string, string> {
 }
 
 function childEnvironment(
-  workspaceDir: string, port: number,
+  workspaceDir: string | null, port: number,
   projectEnv: Record<string, string>,
   managerEnv: Record<string, string> = {},
 ) {
-  const allowed = [
+  const hostOnly = [
     "PATH", "PATHEXT", "SystemRoot", "windir", "COMSPEC", "TEMP", "TMP",
     "LANG", "LC_ALL", "TERM", "USER", "USERNAME", "NUMBER_OF_PROCESSORS",
-    "PROCESSOR_ARCHITECTURE",
+    "PROCESSOR_ARCHITECTURE", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE",
+  ];
+  const allowed = [
+    ...(workspaceDir ? hostOnly : []),
     // Proxy settings so npm install works behind a corporate/VM proxy.
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy",
-    "NODE_USE_ENV_PROXY", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE",
+    "NODE_USE_ENV_PROXY",
   ];
   const env: Record<string, string> = {};
   for (const key of allowed) {
@@ -170,9 +182,11 @@ function childEnvironment(
   }
   env.PORT = String(port);
   env.NODE_ENV = "development";
-  env.HOME = workspaceDir;
-  env.USERPROFILE = workspaceDir;
-  env.npm_config_cache = npmCacheDir;
+  if (workspaceDir) {
+    env.HOME = workspaceDir;
+    env.USERPROFILE = workspaceDir;
+    env.npm_config_cache = npmCacheDir;
+  }
   env.CITRUSAAS_RUN = "1";
   return env;
 }
@@ -234,21 +248,26 @@ function freePort(): Promise<number> {
   });
 }
 
-function waitForPort(port: number, timeoutMs: number, isAlive: () => boolean): Promise<boolean> {
+// Docker Desktop can accept TCP connections while npm is still installing.
+// Any HTTP response (including 404 or 405) proves the app is listening.
+export async function waitForPreview(port: number, timeoutMs: number, isAlive: () => boolean): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
-  return new Promise((resolve) => {
-    const attempt = () => {
-      if (!isAlive()) return resolve(false);
-      const socket = net.connect(port, "127.0.0.1");
-      socket.once("connect", () => { socket.destroy(); resolve(true); });
-      socket.once("error", () => {
-        socket.destroy();
-        if (Date.now() > deadline) resolve(false);
-        else setTimeout(attempt, 300);
+  while (isAlive() && Date.now() < deadline) {
+    const ready = await new Promise<boolean>((resolve) => {
+      const req = http.request({
+        host: "127.0.0.1", port, method: "HEAD", agent: false,
+        signal: AbortSignal.timeout(Math.max(1, Math.min(2000, deadline - Date.now()))),
+      }, (res) => {
+        res.resume();
+        resolve(true);
       });
-    };
-    attempt();
-  });
+      req.once("error", () => resolve(false));
+      req.end();
+    });
+    if (ready) return isAlive();
+    await delay(Math.min(300, Math.max(0, deadline - Date.now())));
+  }
+  return false;
 }
 
 function killTree(child: ChildProcess): void {
@@ -291,8 +310,20 @@ async function pipeline(record: RunRecord): Promise<void> {
     } catch (err) {
       log(record, `[citru] Env Manager unavailable: ${err instanceof Error ? err.message : "unknown error"}`);
     }
-    const env = childEnvironment(workspaceDir, port, projectEnv, managerEnv);
+    if (isSandboxRequested()) {
+      if (await dockerAvailable()) {
+        record.sandbox = true;
+        const env = childEnvironment(null, port, projectEnv, managerEnv);
+        await pipelineSandbox(record, workspaceDir, script, port, env);
+        return;
+      }
+      if (isProduction()) {
+        throw new Error("DOCKER_SANDBOX=true but Docker is unavailable; refusing host execution in production.");
+      }
+      log(record, "[citru] WARNING: DOCKER_SANDBOX=true but Docker unavailable — falling back to HOST execution (dev only).");
+    }
 
+    const env = childEnvironment(workspaceDir, port, projectEnv, managerEnv);
     // Skip install when package.json is unchanged and node_modules exists.
     const pkgHash = createHash("sha256").update(pkgRaw).digest("hex");
     const hashFile = path.join(workspaceDir, ".citru-install-hash");
@@ -331,7 +362,7 @@ async function pipeline(record: RunRecord): Promise<void> {
       }
     });
 
-    const up = await waitForPort(port, START_TIMEOUT_MS, () => !exited && !record.stopping);
+    const up = await waitForPreview(port, START_TIMEOUT_MS, () => !exited && !record.stopping);
     if (record.stopping) return;
     if (up) {
       record.state = "running";
@@ -348,6 +379,48 @@ async function pipeline(record: RunRecord): Promise<void> {
     record.state = "error";
     record.error = err instanceof Error ? err.message : "Run failed.";
     log(record, `[citru] ${record.error}`);
+  }
+}
+
+async function pipelineSandbox(
+  record: RunRecord, workspaceDir: string, script: string, port: number,
+  env: Record<string, string>,
+): Promise<void> {
+  const name = containerName("run", record.projectId);
+  record.container = name;
+  await dockerExec(["rm", "-f", name], { timeoutMs: 15_000 });
+  log(record, `[citru] Sandbox: starting container ${name} (non-root, read-only rootfs, limits applied)…`);
+  const child = spawn(dockerBin(), buildContainerArgs({
+    name, workspaceDir, port, env,
+    labels: { "citrusaas.kind": "run", "citrusaas.project": record.projectId },
+    command: ["sh", "-c", `npm install --no-audit --no-fund && exec npm run ${script}`],
+  }), { stdio: ["ignore", "pipe", "pipe"] });
+  record.child = child;
+  record.startedAt = Date.now();
+  let exited = false;
+  child.stdout?.on("data", (d) => log(record, d.toString()));
+  child.stderr?.on("data", (d) => log(record, d.toString()));
+  child.on("error", (err) => log(record, `[citru] ${err.message}`));
+  child.on("close", (code) => {
+    exited = true;
+    record.exitCode = code;
+    if (!record.stopping) {
+      record.state = "error";
+      record.error = `Sandbox container exited with code ${code}.`;
+      log(record, `[citru] ${record.error}`);
+    }
+  });
+  const up = await waitForPreview(port, START_TIMEOUT_MS * 3, () => !exited && !record.stopping);
+  if (record.stopping) return;
+  if (up) {
+    record.state = "running";
+    record.lastActivity = Date.now();
+    log(record, "[citru] App is running in sandbox — preview is live.");
+  } else if (!exited) {
+    record.state = "error";
+    record.error = "Sandbox app did not open its port in time. Check logs; it must listen on process.env.PORT.";
+    log(record, `[citru] ${record.error}`);
+    await dockerExec(["rm", "-f", name], { timeoutMs: 15_000 });
   }
 }
 
@@ -369,7 +442,7 @@ export function startRun(projectId: string, userId: string): { ok: true; status:
     projectId, userId, state: "installing", port: null, startedAt: null,
     exitCode: null, error: null, logs: [], child: null,
     previewToken: randomBytes(24).toString("hex"),
-    lastActivity: Date.now(), stopping: false,
+    lastActivity: Date.now(), stopping: false, sandbox: false, container: null,
   };
   runs.set(projectId, record);
   void pipeline(record);
@@ -380,6 +453,7 @@ export async function stopRun(projectId: string): Promise<RunStatus> {
   const record = runs.get(projectId);
   if (!record) return getRunStatus(projectId);
   record.stopping = true;
+  if (record.container) await dockerExec(["rm", "-f", record.container], { timeoutMs: 15_000 });
   if (record.child) killTree(record.child);
   record.state = "stopped";
   record.port = null;
@@ -390,6 +464,7 @@ export async function stopRun(projectId: string): Promise<RunStatus> {
 export function stopAllRuns(): void {
   for (const record of runs.values()) {
     record.stopping = true;
+    if (record.container) void dockerExec(["rm", "-f", record.container], { timeoutMs: 15_000 });
     if (record.child) killTree(record.child);
   }
 }

@@ -5,9 +5,12 @@ import TopBar from './TopBar';
 import CodeEditor from './CodeEditor';
 import TerminalPanel from './TerminalPanel';
 import EnvPanel from './EnvPanel';
+import SourceControlPanel from './SourceControlPanel';
+import DeployPanel from './DeployPanel';
+import AiPanel from './AiPanel';
 import { useToast } from '../../contexts/ToastContext';
 import {
-    Blocks, CircleAlert, CircleX, ExternalLink, FileCode2, GitBranch, Globe, KeyRound,
+    Blocks, CircleAlert, CircleX, ExternalLink, FileCode2, GitBranch, Globe, KeyRound, Rocket,
     Lock, RefreshCw, Search, Send, Settings, Sparkles, TriangleAlert,
 } from 'lucide-react';
 
@@ -24,8 +27,8 @@ const IDELayout: React.FC = () => {
     const [terminalOpen, setTerminalOpen] = useState(true);
     const [explorerOpen, setExplorerOpen] = useState(true);
     const [rightOpen, setRightOpen] = useState(true);
-    const [rightTab, setRightTab] = useState<'preview' | 'ai' | 'env'>('preview');
-    const [rail, setRail] = useState<'files' | 'search' | 'git' | 'modules' | 'ai' | 'env' | 'settings'>('files');
+    const [rightTab, setRightTab] = useState<'preview' | 'ai' | 'env' | 'deploy'>('preview');
+    const [rail, setRail] = useState<'files' | 'search' | 'git' | 'modules' | 'ai' | 'env' | 'deploy' | 'settings'>('files');
     const [terminalHeight, setTerminalHeight] = useState(240);
     const [projectName, setProjectName] = useState("User's App");
     const [frameworkName, setFrameworkName] = useState<string | undefined>(undefined);
@@ -35,6 +38,7 @@ const IDELayout: React.FC = () => {
     const [runState, setRunState] = useState<'idle' | 'installing' | 'running' | 'stopped' | 'error'>('idle');
     const [runLogs, setRunLogs] = useState<string[]>([]);
     const [runError, setRunError] = useState<string | null>(null);
+    const [gitBranch, setGitBranch] = useState('main');
     const [outputSignal, setOutputSignal] = useState(0);
     const backendOrigin = API_BASE_URL.replace(/\/api\/?$/, '');
     const dragState = useRef<{ startY: number; startHeight: number } | null>(null);
@@ -56,8 +60,10 @@ const IDELayout: React.FC = () => {
             }
         };
         fetchProjectInfo();
+        const onGitBranch = (e: Event) => setGitBranch((e as CustomEvent).detail || 'main');
+        window.addEventListener('gitBranch', onGitBranch);
         window.addEventListener('projectChange', fetchProjectInfo);
-        return () => window.removeEventListener('projectChange', fetchProjectInfo);
+        return () => { window.removeEventListener('projectChange', fetchProjectInfo); window.removeEventListener('gitBranch', onGitBranch); };
     }, []);
 
     const handleTerminalResizeStart = useCallback((event: React.MouseEvent) => {
@@ -118,6 +124,9 @@ const IDELayout: React.FC = () => {
                 setActiveFile(saved);
                 setOpenFiles((prev) => prev.map((f) => (f.path === saved.path ? saved : f)));
                 setDirty(false);
+                // Keep the Monaco model in sync when content came from
+                // outside the editor (AI "Apply to file").
+                window.dispatchEvent(new CustomEvent('aiApplyFile', { detail: { path: saved.path, content } }));
                 showToast('File saved successfully!', 'success');
                 return true;
             }
@@ -242,14 +251,17 @@ const IDELayout: React.FC = () => {
                 <nav className="flex w-12 shrink-0 flex-col items-center gap-1.5 border-r border-[#1f2937] bg-[#0d1219] px-1 py-2.5" aria-label="Activity">
                     {railBtn('files', 'Explorer', <FileCode2 size={20} />, () => setExplorerOpen(true))}
                     {railBtn('search', 'Search files', <Search size={20} />, () => setExplorerOpen(true))}
-                    {railBtn('git', 'Source control', <GitBranch size={20} />)}
+                    {railBtn('git', 'Source control', <GitBranch size={20} />, () => setExplorerOpen(true))}
                     {railBtn('modules', 'Modules', <Blocks size={20} />)}
                     {railBtn('ai', 'AI assistant', <Sparkles size={20} />, () => { setRightOpen(true); setRightTab('ai'); })}
                     {railBtn('env', 'Environment variables', <KeyRound size={20} />, () => { setRightOpen(true); setRightTab('env'); })}
+                    {railBtn('deploy', 'Deploy', <Rocket size={20} />, () => { setRightOpen(true); setRightTab('deploy'); })}
                     <span className="mt-auto">{railBtn('settings', 'Settings', <Settings size={20} />)}</span>
                 </nav>
 
-                {explorerOpen && <FileExplorer onFileSelect={handleFileSelect} projectName={projectName} />}
+                {explorerOpen && (rail === 'git'
+                    ? <SourceControlPanel />
+                    : <FileExplorer onFileSelect={handleFileSelect} projectName={projectName} />)}
 
                 <div className="flex min-w-0 flex-1 flex-col">
                     <CodeEditor
@@ -285,6 +297,11 @@ const IDELayout: React.FC = () => {
                                 <KeyRound size={14} className={rightTab === 'env' ? 'text-[#fb923c]' : ''} /> Env
                                 {rightTab === 'env' && <span className="absolute inset-x-0 -bottom-px h-[2px] bg-[#f97316]" />}
                             </button>
+                            <button onClick={() => setRightTab('deploy')} aria-pressed={rightTab === 'deploy'}
+                                className={`relative inline-flex items-center gap-1.5 py-2.5 font-medium ${rightTab === 'deploy' ? 'text-white' : 'text-slate-500 hover:text-slate-300'}`}>
+                                <Rocket size={14} className={rightTab === 'deploy' ? 'text-[#fb923c]' : ''} /> Deploy
+                                {rightTab === 'deploy' && <span className="absolute inset-x-0 -bottom-px h-[2px] bg-[#f97316]" />}
+                            </button>
                             <button onClick={() => setRightTab('ai')} aria-pressed={rightTab === 'ai'}
                                 className={`relative inline-flex items-center gap-1.5 py-2.5 font-medium ${rightTab === 'ai' ? 'text-white' : 'text-slate-500 hover:text-slate-300'}`}>
                                 <Sparkles size={14} className={rightTab === 'ai' ? 'text-[#fb923c]' : ''} /> AI
@@ -292,7 +309,9 @@ const IDELayout: React.FC = () => {
                             </button>
                         </div>
 
-                        {rightTab === 'env' ? (
+                        {rightTab === 'deploy' ? (
+                            <DeployPanel />
+                        ) : rightTab === 'env' ? (
                             <EnvPanel />
                         ) : rightTab === 'preview' ? (
                             <div className="flex min-h-0 flex-1 flex-col p-3">
@@ -340,38 +359,14 @@ const IDELayout: React.FC = () => {
                                 </p>
                             </div>
                         ) : (
-                            <div className="flex min-h-0 flex-1 flex-col p-4">
-                                <h2 className="flex flex-wrap items-center gap-2.5 text-[17px] font-semibold text-white">
-                                    Ask Citru AI
-                                    <span className="rounded bg-[#3a2410] px-2 py-0.5 text-[11px] font-semibold text-[#fdba74]">Early-access preview</span>
-                                </h2>
-                                <p className="mt-1.5 text-[13px] text-slate-400">Ask about the files in this workspace.</p>
-                                <div className="dot-grid mt-5 flex-1 rounded-xl border border-dashed border-[#263449] p-5 text-center">
-                                    <Sparkles size={22} className="mx-auto text-[#fb923c]" />
-                                    <p className="mt-3 text-[13.5px] font-medium text-slate-300">AI assistant is coming soon</p>
-                                    <p className="mx-auto mt-1.5 max-w-[230px] text-[12.5px] leading-relaxed text-slate-500">
-                                        Explanations and code help for the file you're editing will land here.
-                                    </p>
-                                    {activeFile && <span className="badge mt-4"><FileCode2 size={12} className="text-sky-400" />{activeFile.name}</span>}
-                                </div>
-                                <div className="mt-4 rounded-xl border border-[#263449] bg-[#0e141d] p-3 opacity-70">
-                                    <p className="text-[13px] text-slate-500">Ask about your workspace…</p>
-                                    <div className="mt-3 flex items-center justify-between">
-                                        <span className="badge">{activeFile ? activeFile.name : 'No file open'}</span>
-                                        <button disabled aria-label="Send (coming soon)" className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#f97316] text-[#1a0e02] disabled:opacity-50">
-                                            <Send size={14} />
-                                        </button>
-                                    </div>
-                                </div>
-                                <p className="mt-3 text-[11.5px] text-slate-600">Review suggestions before applying them.</p>
-                            </div>
+                            <AiPanel activeFile={activeFile} dirty={dirty} runError={runError} onApplyCode={handleSave} />
                         )}
                     </aside>
                 )}
             </div>
 
             <footer className="flex h-6 shrink-0 items-center gap-4 bg-[#2a1a08] px-3 font-mono text-[11px] text-[#fdba74]">
-                <span className="inline-flex items-center gap-1.5"><GitBranch size={11} /> main</span>
+                <span className="inline-flex items-center gap-1.5"><GitBranch size={11} /> {gitBranch}</span>
                 <span className="inline-flex items-center gap-1"><CircleX size={11} /> 0</span>
                 <span className="inline-flex items-center gap-1"><TriangleAlert size={11} /> 0</span>
                 <span className="ml-auto hidden items-center gap-4 sm:inline-flex">

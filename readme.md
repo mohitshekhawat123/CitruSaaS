@@ -131,6 +131,18 @@ How it behaves:
 
 On top of language (JavaScript/TypeScript), one auth method and one database, projects can add any of these extras — each generates linked files, dependencies, env vars and routes: Zod validation, WebSocket, Stripe, **Redis cache** (`/api/cache`), **Razorpay** (orders/verify/webhook), **Resend email** (`/api/email/send`), **Cloudinary uploads** (`/api/upload`), **Swagger/OpenAPI docs** (`/api/docs`) and **Docker** (`Dockerfile` + `docker-compose.yml`). Modules that need credentials return a clear 503 until their env vars are set in the Env Manager.
 
+## 🌿 Git integration
+
+The **Source Control** panel in the IDE (branch icon) connects a project to a GitHub repository: changed files, commit, push, pull, branch create/switch and recent commits, without leaving the editor. You can connect an existing repository or create a new one on GitHub from the panel.
+
+How it behaves:
+
+- Connect with a **GitHub Personal Access Token** (GitHub → Settings → Developer settings → Personal access tokens). A fine-grained token needs **Contents: read & write** on the repository, plus **Administration: read & write** if you want CitruSaaS to create the repository for you. The token is **AES-256-GCM encrypted at rest** (same `ENV_ENCRYPTION_KEY` as the Env Manager), shown only masked, and never logged or embedded in the remote URL.
+- **DB files are the source of truth**: status/commit write the editor files into `backend/git-workspaces/<projectId>/` first; pull/branch-switch sync the result back into the editor. `.env` files and `node_modules` are never committed (`.gitignore` is enforced), so Env Manager values cannot leak into Git.
+- **Pull is fast-forward only** — if your branch and GitHub have diverged you get a clear error instead of conflict markers. Push is likewise rejected with a "pull first" message when the remote is ahead.
+- Connecting an empty project to a non-empty repository imports its files; otherwise your editor files win and show up as changes.
+- Requires the `git` CLI on the backend host. One-time setup: run `backend/supabase/migrations/20270101230000_project_git_connections.sql` in the Supabase SQL Editor.
+
 ## 🤝 Contributing
 
 Contributions are welcome! Please read our [Code of Conduct](./code_of_conduct.md) first, and refer to our [Security Policy](./security.md) if you are reporting vulnerabilities.
@@ -138,3 +150,57 @@ Contributions are welcome! Please read our [Code of Conduct](./code_of_conduct.m
 ## 📄 License
 
 This project is licensed under the MIT License - see the [LICENSE](./LICENSE) file for details.
+
+## Docker Sandbox + Deploy
+
+Set `DOCKER_SANDBOX=true` (Docker must be installed on the backend host)
+to run project code inside locked-down containers instead of on the host:
+non-root `node` user, read-only root filesystem with a `/tmp` tmpfs, only
+the project workspace mounted writable, CPU/memory/pids limits
+(`SANDBOX_CPUS`, `SANDBOX_MEMORY`, `SANDBOX_PIDS`), all capabilities
+dropped, no backend environment, and the app port published on
+`127.0.0.1` only so the preview/deploy proxies stay the only way in.
+
+- **Run + Terminal** use the sandbox when it is on. Network defaults to
+  `bridge` (apps usually need their database/APIs); set
+  `SANDBOX_NETWORK=none` or `TERMINAL_NETWORK=none` to cut egress.
+- **Production rule:** `ENABLE_RUN=true` / `ENABLE_TERMINAL=true` only
+  take effect in production when `DOCKER_SANDBOX=true`, and if Docker is
+  then unavailable execution fails instead of falling back to the host.
+  In development a missing Docker falls back to host execution with a
+  clear warning in the logs.
+- **Deploy** (IDE Deploy panel) builds the project's `Dockerfile` (or a
+  synthesized `node:20-alpine` one), runs it with the same limits and
+  Env Manager values injected, and serves it publicly at
+  `/apps/<slug>/` — unauthenticated by design, like any deployed site;
+  management stays JWT + ownership only. Deployments use
+  `restart: unless-stopped` and are reconciled by container label on
+  backend boot. Run the
+  `backend/supabase/migrations/20270102000000_project_deployments.sql`
+  migration once in the Supabase SQL Editor.
+
+Honest limit: a container is isolation, not a perfect sandbox. Kernel
+escapes exist and env values passed to a container are visible via
+`docker inspect` to anyone with daemon access. Public multi-tenant
+hosting still needs host hardening, egress controls, and ideally a
+microVM/gVisor-class runtime.
+
+## ✨ AI panel (Citru AI)
+
+The IDE's AI tab is a Gemini-backed coding assistant: explain the current
+file, fix an error, or generate code, with streaming replies. Code blocks
+have **Copy** and **Apply to file** (explicit click + confirm; replaces
+the current file through the normal save path).
+
+- Set `GEMINI_API_KEY` in `backend/.env` (key from
+  https://aistudio.google.com/apikey). `GEMINI_MODEL` is optional and
+  defaults to `gemini-2.5-flash`. Without a key the panel shows a setup
+  note and the API returns a clear 503.
+- The key stays on the backend and is sent to Google in a header; it
+  never reaches the browser.
+- Context is built server-side: project file tree, the current file
+  (toggleable in the panel), the editor selection, and the last run
+  error for "Fix the error". `.env*` files and Env Manager values are
+  never included. Requests are rate-limited per user
+  (`AI_RATE_LIMIT_PER_MIN`, default 20).
+- AI suggestions can be wrong — review code before applying it.

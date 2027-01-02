@@ -7,6 +7,10 @@ import jwt from "jsonwebtoken";
 import * as pty from "node-pty";
 import { WebSocket, WebSocketServer } from "ws";
 import { prisma } from "../config/prisma.js";
+import {
+  buildContainerArgs, containerName, dockerAvailable, dockerBin, dockerExec,
+  executionEnabled, isProduction, isSandboxRequested,
+} from "./sandboxService.js";
 
 /**
  * Integrated terminal (Phase 2).
@@ -57,10 +61,8 @@ const backendRoot = path.resolve(
 const workspacesRoot = path.join(backendRoot, "workspaces");
 
 export function isTerminalEnabled(): boolean {
-  const flag = process.env.ENABLE_TERMINAL?.trim().toLowerCase();
-  if (flag === "false") return false;
-  if (flag === "true") return true;
-  return process.env.NODE_ENV !== "production";
+  // Production: ENABLE_TERMINAL=true only counts with DOCKER_SANDBOX=true.
+  return executionEnabled(process.env.ENABLE_TERMINAL);
 }
 
 interface Session {
@@ -240,6 +242,20 @@ function shellEnvironment(workspaceDir: string): Record<string, string> {
   return env;
 }
 
+// node-pty 1.1's bundled ConPTY waits for another output chunk after kill()
+// to dispose its worker. A quiet shell may never send one. Use the input
+// pipe's close event, which also works when kill is deferred during startup.
+function cleanupWindowsWorker(shell: pty.IPty): void {
+  if (process.platform !== "win32") return;
+  const agent = (shell as pty.IPty & {
+    _agent?: {
+      inSocket?: NodeJS.EventEmitter;
+      _conoutSocketWorker?: { dispose?: () => void };
+    };
+  })._agent;
+  agent?.inSocket?.once("close", () => agent._conoutSocketWorker?.dispose?.());
+}
+
 function defaultShell(): { file: string; args: string[] } {
   if (process.platform === "win32") {
     return { file: "powershell.exe", args: ["-NoLogo"] };
@@ -355,10 +371,30 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
         if (ws.readyState !== WebSocket.OPEN) return;
         const fileCount = initialHashes.size;
 
-        const { file, args } = defaultShell();
+        let { file, args } = defaultShell();
+        let sandboxNote = "";
+        if (isSandboxRequested()) {
+          if (await dockerAvailable()) {
+            const name = containerName("term", projectId);
+            await dockerExec(["rm", "-f", name], { timeoutMs: 15_000 });
+            if (ws.readyState !== WebSocket.OPEN) return;
+            const network = process.env.TERMINAL_NETWORK?.trim();
+            file = dockerBin();
+            args = buildContainerArgs({
+              name, workspaceDir, interactive: true,
+              env: { TERM: "xterm-256color" },
+              ...(network ? { network } : {}),
+              labels: { "citrusaas.kind": "terminal", "citrusaas.project": projectId },
+              command: ["sh"],
+            });
+            sandboxNote = " (Docker sandbox: non-root, read-only rootfs, workspace mounted)";
+          } else if (isProduction()) {
+            throw new Error("DOCKER_SANDBOX=true but Docker is unavailable; refusing host shell in production.");
+          } else {
+            sandboxNote = " (WARNING: Docker unavailable — HOST shell, dev only)";
+          }
+        }
         const shell = pty.spawn(file, args, {
-          // The bundled ConPTY closes via its input handle, avoiding a
-          // console lookup after a rapidly disconnected shell has exited.
           useConptyDll: process.platform === "win32",
           name: "xterm-256color",
           cols: clamp(msg.cols, 20, 400, 80),
@@ -366,6 +402,7 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
           cwd: workspaceDir,
           env: shellEnvironment(workspaceDir),
         });
+        cleanupWindowsWorker(shell);
 
         session = {
           userId: decoded.userId,
@@ -391,7 +428,7 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
 
         send(ws, {
           type: "ready",
-          message: `Terminal ready — ${fileCount} project file(s) loaded. Changes sync back when the terminal closes.`,
+          message: `Terminal ready — ${fileCount} project file(s) loaded${sandboxNote}. Changes sync back when the terminal closes.`,
         });
       } catch (err) {
         fail(ws, err instanceof Error ? err.message : "Authentication failed");

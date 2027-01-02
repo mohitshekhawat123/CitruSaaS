@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import app from "./app.js";
 import { attachWebSockets } from "./webSockets.js";
 import { stopAllRuns } from "./services/runService.js";
+import { reconcileDeployments } from "./services/deployService.js";
 
 const PORT = process.env.PORT || 5000;
 
@@ -16,4 +17,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 
 server.listen(PORT, () => {
   console.log(`Server running on port: http://localhost:${PORT}`);
+  // Deployments use restart: unless-stopped, so they can survive a backend
+  // restart; reconcile DB status against live container labels.
+  void reconcileDeployments().catch(() => {});
 });
