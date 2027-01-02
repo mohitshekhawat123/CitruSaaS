@@ -15,6 +15,7 @@ import runRoutes, { previewProxyHandler } from "./routes/runRoutes.js";
 import envRoutes from "./routes/envRoutes.js";
 import gitRoutes from "./routes/gitRoutes.js";
 import deployRoutes, { appsProxyHandler } from "./routes/deployRoutes.js";
+import aiRoutes from "./routes/aiRoutes.js";
 
 const app: Application = express();
 
@@ -70,6 +71,7 @@ app.use("/api", runRoutes);
 app.use("/api", envRoutes);
 app.use("/api", gitRoutes);
 app.use("/api", deployRoutes);
+app.use("/api", aiRoutes);
 app.use("/api/dodo", dodoRoutes);
 app.use("/auth", oauthRoutes);
 
