@@ -149,7 +149,8 @@ export function buildContainerArgs(spec: ContainerSpec): string[] {
     args.push("--label", `${k}=${v}`);
   }
   for (const [k, v] of Object.entries(spec.env)) {
-    if (k === "HOME" || k === "npm_config_cache") continue;
+    // Preserve the image's executable search path and writable temp paths.
+    if (k === "PATH" || k === "HOME" || k === "npm_config_cache") continue;
     args.push("-e", `${k}=${v}`);
   }
   if (spec.mountWorkspace !== false) args.push("-v", `${spec.workspaceDir}:/workspace`);

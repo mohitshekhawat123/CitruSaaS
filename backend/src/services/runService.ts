@@ -1,6 +1,8 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { promises as fs } from "node:fs";
+import http from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -148,17 +150,20 @@ function parseDotEnv(content: string): Record<string, string> {
 }
 
 function childEnvironment(
-  workspaceDir: string, port: number,
+  workspaceDir: string | null, port: number,
   projectEnv: Record<string, string>,
   managerEnv: Record<string, string> = {},
 ) {
-  const allowed = [
+  const hostOnly = [
     "PATH", "PATHEXT", "SystemRoot", "windir", "COMSPEC", "TEMP", "TMP",
     "LANG", "LC_ALL", "TERM", "USER", "USERNAME", "NUMBER_OF_PROCESSORS",
-    "PROCESSOR_ARCHITECTURE",
+    "PROCESSOR_ARCHITECTURE", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE",
+  ];
+  const allowed = [
+    ...(workspaceDir ? hostOnly : []),
     // Proxy settings so npm install works behind a corporate/VM proxy.
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy",
-    "NODE_USE_ENV_PROXY", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE",
+    "NODE_USE_ENV_PROXY",
   ];
   const env: Record<string, string> = {};
   for (const key of allowed) {
@@ -177,9 +182,11 @@ function childEnvironment(
   }
   env.PORT = String(port);
   env.NODE_ENV = "development";
-  env.HOME = workspaceDir;
-  env.USERPROFILE = workspaceDir;
-  env.npm_config_cache = npmCacheDir;
+  if (workspaceDir) {
+    env.HOME = workspaceDir;
+    env.USERPROFILE = workspaceDir;
+    env.npm_config_cache = npmCacheDir;
+  }
   env.CITRUSAAS_RUN = "1";
   return env;
 }
@@ -241,21 +248,26 @@ function freePort(): Promise<number> {
   });
 }
 
-function waitForPort(port: number, timeoutMs: number, isAlive: () => boolean): Promise<boolean> {
+// Docker Desktop can accept TCP connections while npm is still installing.
+// Any HTTP response (including 404 or 405) proves the app is listening.
+export async function waitForPreview(port: number, timeoutMs: number, isAlive: () => boolean): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
-  return new Promise((resolve) => {
-    const attempt = () => {
-      if (!isAlive()) return resolve(false);
-      const socket = net.connect(port, "127.0.0.1");
-      socket.once("connect", () => { socket.destroy(); resolve(true); });
-      socket.once("error", () => {
-        socket.destroy();
-        if (Date.now() > deadline) resolve(false);
-        else setTimeout(attempt, 300);
+  while (isAlive() && Date.now() < deadline) {
+    const ready = await new Promise<boolean>((resolve) => {
+      const req = http.request({
+        host: "127.0.0.1", port, method: "HEAD", agent: false,
+        signal: AbortSignal.timeout(Math.max(1, Math.min(2000, deadline - Date.now()))),
+      }, (res) => {
+        res.resume();
+        resolve(true);
       });
-    };
-    attempt();
-  });
+      req.once("error", () => resolve(false));
+      req.end();
+    });
+    if (ready) return isAlive();
+    await delay(Math.min(300, Math.max(0, deadline - Date.now())));
+  }
+  return false;
 }
 
 function killTree(child: ChildProcess): void {
@@ -298,11 +310,10 @@ async function pipeline(record: RunRecord): Promise<void> {
     } catch (err) {
       log(record, `[citru] Env Manager unavailable: ${err instanceof Error ? err.message : "unknown error"}`);
     }
-    const env = childEnvironment(workspaceDir, port, projectEnv, managerEnv);
-
     if (isSandboxRequested()) {
       if (await dockerAvailable()) {
         record.sandbox = true;
+        const env = childEnvironment(null, port, projectEnv, managerEnv);
         await pipelineSandbox(record, workspaceDir, script, port, env);
         return;
       }
@@ -312,6 +323,7 @@ async function pipeline(record: RunRecord): Promise<void> {
       log(record, "[citru] WARNING: DOCKER_SANDBOX=true but Docker unavailable — falling back to HOST execution (dev only).");
     }
 
+    const env = childEnvironment(workspaceDir, port, projectEnv, managerEnv);
     // Skip install when package.json is unchanged and node_modules exists.
     const pkgHash = createHash("sha256").update(pkgRaw).digest("hex");
     const hashFile = path.join(workspaceDir, ".citru-install-hash");
@@ -350,7 +362,7 @@ async function pipeline(record: RunRecord): Promise<void> {
       }
     });
 
-    const up = await waitForPort(port, START_TIMEOUT_MS, () => !exited && !record.stopping);
+    const up = await waitForPreview(port, START_TIMEOUT_MS, () => !exited && !record.stopping);
     if (record.stopping) return;
     if (up) {
       record.state = "running";
@@ -398,7 +410,7 @@ async function pipelineSandbox(
       log(record, `[citru] ${record.error}`);
     }
   });
-  const up = await waitForPort(port, START_TIMEOUT_MS * 3, () => !exited && !record.stopping);
+  const up = await waitForPreview(port, START_TIMEOUT_MS * 3, () => !exited && !record.stopping);
   if (record.stopping) return;
   if (up) {
     record.state = "running";

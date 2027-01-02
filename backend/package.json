@@ -6,7 +6,7 @@
   "main": "index.js",
   "scripts": {
     "pretest": "prisma generate",
-    "test": "node --import tsx --test tests/terminalLifecycle.test.mjs tests/envBatch.test.mjs",
+    "test": "node --import tsx --test tests/terminalLifecycle.test.mjs tests/envBatch.test.mjs tests/sandbox.test.mjs",
     "dev": "tsx watch src/server.ts",
     "build": "npx prisma generate && tsc",
     "start": "tsx src/server.ts",
