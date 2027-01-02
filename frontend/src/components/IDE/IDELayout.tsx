@@ -7,6 +7,7 @@ import TerminalPanel from './TerminalPanel';
 import EnvPanel from './EnvPanel';
 import SourceControlPanel from './SourceControlPanel';
 import DeployPanel from './DeployPanel';
+import AiPanel from './AiPanel';
 import { useToast } from '../../contexts/ToastContext';
 import {
     Blocks, CircleAlert, CircleX, ExternalLink, FileCode2, GitBranch, Globe, KeyRound, Rocket,
@@ -123,6 +124,9 @@ const IDELayout: React.FC = () => {
                 setActiveFile(saved);
                 setOpenFiles((prev) => prev.map((f) => (f.path === saved.path ? saved : f)));
                 setDirty(false);
+                // Keep the Monaco model in sync when content came from
+                // outside the editor (AI "Apply to file").
+                window.dispatchEvent(new CustomEvent('aiApplyFile', { detail: { path: saved.path, content } }));
                 showToast('File saved successfully!', 'success');
                 return true;
             }
@@ -355,31 +359,7 @@ const IDELayout: React.FC = () => {
                                 </p>
                             </div>
                         ) : (
-                            <div className="flex min-h-0 flex-1 flex-col p-4">
-                                <h2 className="flex flex-wrap items-center gap-2.5 text-[17px] font-semibold text-white">
-                                    Ask Citru AI
-                                    <span className="rounded bg-[#3a2410] px-2 py-0.5 text-[11px] font-semibold text-[#fdba74]">Early-access preview</span>
-                                </h2>
-                                <p className="mt-1.5 text-[13px] text-slate-400">Ask about the files in this workspace.</p>
-                                <div className="dot-grid mt-5 flex-1 rounded-xl border border-dashed border-[#263449] p-5 text-center">
-                                    <Sparkles size={22} className="mx-auto text-[#fb923c]" />
-                                    <p className="mt-3 text-[13.5px] font-medium text-slate-300">AI assistant is coming soon</p>
-                                    <p className="mx-auto mt-1.5 max-w-[230px] text-[12.5px] leading-relaxed text-slate-500">
-                                        Explanations and code help for the file you're editing will land here.
-                                    </p>
-                                    {activeFile && <span className="badge mt-4"><FileCode2 size={12} className="text-sky-400" />{activeFile.name}</span>}
-                                </div>
-                                <div className="mt-4 rounded-xl border border-[#263449] bg-[#0e141d] p-3 opacity-70">
-                                    <p className="text-[13px] text-slate-500">Ask about your workspace…</p>
-                                    <div className="mt-3 flex items-center justify-between">
-                                        <span className="badge">{activeFile ? activeFile.name : 'No file open'}</span>
-                                        <button disabled aria-label="Send (coming soon)" className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#f97316] text-[#1a0e02] disabled:opacity-50">
-                                            <Send size={14} />
-                                        </button>
-                                    </div>
-                                </div>
-                                <p className="mt-3 text-[11.5px] text-slate-600">Review suggestions before applying them.</p>
-                            </div>
+                            <AiPanel activeFile={activeFile} dirty={dirty} runError={runError} onApplyCode={handleSave} />
                         )}
                     </aside>
                 )}
